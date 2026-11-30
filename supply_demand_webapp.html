@@ -473,11 +473,7 @@
                 try {
                     const file = new File([blob], filename, { type: 'image/png' });
                     if (navigator.canShare({ files: [file] })) {
-                        await navigator.share({
-                            files: [file],
-                            title: 'Supply and Demand Driven PCE Inflation',
-                            text: `${title} — Shapiro (2026), JMCB`
-                        });
+                        await navigator.share({ files: [file] });
                         return;
                     }
                 } catch (err) {
