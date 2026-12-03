@@ -8,7 +8,7 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_FILES = ['supply_demand_baseline.csv', 'supply_demand_ambiguous.csv', 'supply_demand_quarterly.csv', 'supply_demand_goods_services.csv', 'supply_demand_goods_services_ambiguous.csv', 'supply_demand_precision.csv', 'supply_demand_public.xlsx', 'data-update.json']
-PUBLIC_FILES = ['supply_demand_webapp.html', 'supply_demand_baseline.csv', 'supply_demand_ambiguous.csv', 'supply_demand_quarterly.csv', 'supply_demand_goods_services.csv', 'supply_demand_goods_services_ambiguous.csv', 'supply_demand_precision.csv', 'supply_demand_public.xlsx', 'data-update.json', 'preview.png']
+PUBLIC_FILES = ['googleccef145d9de8210f.html', 'supply_demand_webapp.html', 'supply_demand_baseline.csv', 'supply_demand_ambiguous.csv', 'supply_demand_quarterly.csv', 'supply_demand_goods_services.csv', 'supply_demand_goods_services_ambiguous.csv', 'supply_demand_precision.csv', 'supply_demand_public.xlsx', 'data-update.json', 'preview.png']
 HTML_FILE = 'supply_demand_webapp.html'
 
 def package_site(root: Path, output: Path):
