@@ -189,6 +189,10 @@
             .chart-share-actions .share-chart-btn-prominent { min-width: 0; padding: 8px 4px; font-size: 12px; white-space: nowrap; }
             .chart-share-actions .download-btn { min-width: 0; padding: 6px 0; font-size: 12px; white-space: nowrap; }
         }
+        .model-group > label { float: left; margin-right: 10px; }
+        .model-help { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+        .model-help summary { width: fit-content; margin-left: auto; }
+        .model-help p { clear: both; padding: 6px 0 2px; line-height: 1.5; }
         .ambiguous-help { margin-top: 4px; color: var(--muted); font-size: 13px; max-width: 72ch; }
         .ambiguous-help summary { width: fit-content; cursor: pointer; }
         .ambiguous-help p { padding: 6px 0 2px; line-height: 1.5; }
@@ -227,9 +231,13 @@
 
                 <div class="control-group model-group">
                     <label class="group-heading" for="modelSpec">Regression specification</label>
+                    <details class="model-help">
+                        <summary aria-label="Help with regression specification">Help</summary>
+                        <p>Choose whether the model predicts price and quantity levels or their growth rates. It uses the differences between observed and predicted values to classify inflation.</p>
+                    </details>
                     <select id="modelSpec">
                         <option value="levels">Log levels</option>
-                        <option value="differences">growth rates (first differences of logs)</option>
+                        <option value="differences">Growth rates (first differences of logs)</option>
                     </select>
                 </div>
 
