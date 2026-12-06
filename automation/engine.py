@@ -9,7 +9,7 @@ FOOD_ENERGY = set('nlgom nlglm nofum noflm nfofm nfonm nfoldm nfolem nfolbm nfef
 PARTS = ('demHH', 'demH', 'demL', 'supHH', 'supH', 'supL', 'amb')
 
 
-def calculate(panel: pd.DataFrame, categories: list[str], dates: list[int], quarterly: bool = False) -> pd.DataFrame:
+def calculate(panel: pd.DataFrame, categories: list[str], dates: list[int], quarterly: bool = False, first_differences: bool = False) -> pd.DataFrame:
     if quarterly:
         panel = panel.groupby(panel.index // 3).mean()
     panel = panel.sort_index()
@@ -25,6 +25,9 @@ def calculate(panel: pd.DataFrame, categories: list[str], dates: list[int], quar
         qlog = np.log(q)
         inflation = ((p[1:] - p[:-1]) / p[:-1]).astype('float32').astype(float)
     inflation = np.vstack([np.full((1, len(categories)), np.nan), inflation])
+    if first_differences:
+        qlog = np.diff(qlog, axis=0, prepend=np.nan)
+        plog = np.diff(plog, axis=0, prepend=np.nan)
     current = np.stack([qlog, plog], axis=2)
     x = np.full((len(panel), len(categories), 2 * lag), np.nan)
     for j in range(1, lag + 1):

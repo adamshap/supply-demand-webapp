@@ -39,7 +39,7 @@ const context = vm.createContext({
         if (url.startsWith('data-manifest.json')) return {ok: true, status: 200, json: async () => ({version, published_at: new Date(Date.UTC(2026,0,1,0,0,version.charCodeAt(0))).toISOString(), files: Object.fromEntries(files.map(name => [name, badManifest ? 'invalid-path' : `data/${version}/${name}`]))})};
         if (fail) return {ok: false, status: 503};
         assert.ok(url.startsWith(`data/${version}/`), 'CSV must use the immutable release path');
-        return {ok: true, status: 200, text: async () => csv(count, revision)};
+        return {ok: true, status: 200, text: async () => csv(count, revision + (url.includes('/fd_') ? 1000 : 0))};
     }
 });
 vm.runInContext(common + `
@@ -66,6 +66,16 @@ const state = () => vm.runInContext(`({version:activeDataRelease?.version, lengt
     await vm.runInContext('loadData(true)', context);
     assert.equal(state().length, 80, 'Initial release loads');
     assert.equal(state().version, version);
+    if (!ismi) {
+        const lookup = html.slice(html.indexOf('        function getSheetData('), html.indexOf('        const MONTH_NAMES'));
+        vm.runInContext(lookup, context);
+        for (const spec of ['differences', 'levels']) {
+            element('modelSpec').value = spec;
+            for (const args of [['monthly','baseline',true], ['quarterly','baseline',false], ['yearly','precision',true], ['monthly','housing',false]]) {
+                assert.equal(vm.runInContext('getSheetData(...'+JSON.stringify(args)+').at(-1).value',context),79+(spec==='differences'?1000:0));
+            }
+        }
+    }
     calls = []; await vm.runInContext('loadData(true)', context);
     assert.equal(calls.length, 1, 'An unchanged release downloads only the manifest');
     version = 'b'.repeat(64); count = 81;

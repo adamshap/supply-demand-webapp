@@ -22,7 +22,8 @@ from workbook import month_number, quarter_number, read_frames, write_frames
 
 ROOT = Path(__file__).resolve().parents[1]
 MODEL_VERSION = '2026-11-unit-leverage-stata-v2'
-PUBLIC_FILES = [*FILES, 'supply_demand_public.xlsx']
+WORKBOOK = 'supply_demand_public.xlsx'
+PUBLIC_FILES = [prefix + name for prefix in ('', 'fd_') for name in [*FILES, WORKBOOK]]
 
 
 def file_hash(name, raw):
@@ -66,9 +67,9 @@ def merge_frame(old, new, full, quarterly=False):
     return result
 
 
-def candidates(panel, categories, schema, full):
+def candidates(panel, categories, schema, full, first_differences=False):
     latest = int(panel.index.max())
-    monthly = calculate(panel, categories, list(range(108 if full else latest - 24, latest + 1)))
+    monthly = calculate(panel, categories, list(range(108 if full else latest - 24, latest + 1)), first_differences=first_differences)
     csvs, excels = build(monthly, schema)
     if not full:
         # Goods/services code updates 18 months; the aggregate code uses 25.
@@ -77,7 +78,7 @@ def candidates(panel, categories, schema, full):
             if 'goods_services' in file:
                 csvs[file], excels[file] = gs_csvs[file], gs_excels[file]
     last_q = latest // 3
-    quarters = calculate(panel, categories, list(range(36 if full else last_q - 24, last_q + 1)), True)
+    quarters = calculate(panel, categories, list(range(36 if full else last_q - 24, last_q + 1)), True, first_differences)
     qcsv, qexcel = build(quarters, schema, True)
     return csvs | qcsv, excels | qexcel
 
@@ -87,8 +88,9 @@ def run(root, mode, full_history, cached_inputs, output, expected_month=None, re
     schema = json.loads((root / 'automation/schema.json').read_text())
     before = {name: (root / name).read_bytes() for name in PUBLIC_FILES}
     hashes = {name: file_hash(name, raw) for name, raw in before.items()}
-    previous = {name: pd.read_csv(BytesIO(before[name])) for name in FILES}
-    previous_excel = read_frames(root / 'supply_demand_public.xlsx', schema)
+    previous = {name: pd.read_csv(BytesIO(raw)) for name, raw in before.items() if name.endswith('.csv')}
+    previous_excel = {prefix + name: frame for prefix in ('', 'fd_')
+                      for name, frame in read_frames(root / (prefix + WORKBOOK), schema).items()}
     latest_number = month_number(previous['supply_demand_baseline.csv'].date.iloc[-1])
     previous_month = str(pd.Period('1960-01', 'M') + latest_number)
     try:
@@ -140,10 +142,14 @@ def run(root, mode, full_history, cached_inputs, output, expected_month=None, re
     full = rebuild_required(previous_month, latest, full_history or mode == 'benchmark'
                             or baseline_changed or state.get('model_version') != MODEL_VERSION)
     print(f'Calculating {"full benchmark" if full else "incremental update"}; latest {latest}', flush=True)
-    new_csvs, new_excels = candidates(panel, list(mapping.haver_code), schema, full)
+    new_csvs, new_excels = {}, {}
+    for prefix in ('', 'fd_'):
+        c, e = candidates(panel, list(mapping.haver_code), schema, full, first_differences=bool(prefix))
+        new_csvs.update({prefix + name: frame for name, frame in c.items()})
+        new_excels.update({prefix + name: frame for name, frame in e.items()})
     csvs, excels, comparisons = {}, {}, []
     data_changed = False
-    for file in FILES:
+    for file in previous:
         quarter = 'quarterly' in file
         csvs[file] = merge_frame(previous[file], new_csvs[file], full, quarter)
         excels[file] = merge_frame(previous_excel[file], new_excels[file], full, quarter)
@@ -172,7 +178,9 @@ def run(root, mode, full_history, cached_inputs, output, expected_month=None, re
         temp = Path(folder)
         for name, frame in csvs.items():
             frame.to_csv(temp / name, index=False, float_format='%.8g', lineterminator='\n')
-        write_frames(excels, root / 'supply_demand_public.xlsx', temp / 'supply_demand_public.xlsx')
+        for prefix in ('', 'fd_'):
+            name = prefix + WORKBOOK
+            write_frames({f: excels[prefix + f] for f in FILES}, root / name, temp / name)
         names = list(PUBLIC_FILES)
         if mode != 'validate' and data_changed:
             metadata = release_metadata(latest, datetime.now(timezone.utc), release_utc if latest == expected_month else None)

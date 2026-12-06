@@ -72,6 +72,20 @@ class PipelineTests(unittest.TestCase):
         np.testing.assert_allclose(stata_round(np.array([.005,-.005,.145,-.195]),.01),[.01,0,.14,-.19],atol=1e-15)
         self.assertEqual(file_hash('x.csv',b'a,b\r\n1,2\r\n'),file_hash('x.csv',b'a,b\n1,2\n'))
 
+    def test_gasoline_first_difference_scores(self):
+        from ols_precision import standardized_residuals
+        # Check the actual inputs handed to OLS by the production model builder.
+        index = self.categories.index('nlgom')
+        for month, expected in [(794, [-.112, 3.911]), (795, [.241, -.324])]:
+            scores = []
+            def record(x, y):
+                result = standardized_residuals(x, y)
+                scores.append(result[0])
+                return result
+            with patch('engine.standardized_residuals', side_effect=record):
+                calculate(self.panel, self.categories, [month], first_differences=True)
+            np.testing.assert_allclose(scores[index], expected, atol=.001)
+
     def test_changed_historical_inputs_recalculate_without_overrides(self):
         changed=self.panel.copy();changed.loc[130,'drgim']+=.001
         actual=calculate(changed,self.categories,[130])
@@ -103,6 +117,8 @@ class PipelineTests(unittest.TestCase):
                 frame.iloc[:-1].to_csv(root/file,index=False)
                 old_excel[file]=self.excels[file].iloc[:-1]
             write_frames(old_excel,FIX/'supply_demand_public.xlsx',root/'supply_demand_public.xlsx')
+            for name in [*FILES, 'supply_demand_public.xlsx']:
+                shutil.copyfile(root/name,root/('fd_'+name))
             before={n:(root/n).read_bytes() for n in PUBLIC_FILES}
             with patch('update.BeaClient'),patch('update.inputs',return_value=self.panel),patch('update.candidates',return_value=(self.csvs,self.excels)):
                 with patch('update.release_metadata',side_effect=RuntimeError('metadata unavailable')):
@@ -127,6 +143,8 @@ class PipelineTests(unittest.TestCase):
             (root/'automation/state.json').write_text('{}')
             for name in FILES:(root/name).write_bytes(gzip.decompress((FIX/(name+'.gz')).read_bytes()))
             shutil.copyfile(FIX/'supply_demand_public.xlsx',root/'supply_demand_public.xlsx')
+            for name in [*FILES, 'supply_demand_public.xlsx']:
+                shutil.copyfile(root/name,root/('fd_'+name))
             (root/'data-update.json').write_text(json.dumps({'data_through':'2026-09','bea_release_date':'2026-10-29'}))
             with patch('update.BeaClient'),patch('update.inputs',return_value=self.panel),patch('update.candidates',return_value=(self.csvs,self.excels)):
                 report=run(root,'update',False,None,root/'out','2026-10','2026-11-25T13:30:00+00:00')

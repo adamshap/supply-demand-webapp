@@ -52,7 +52,7 @@
         .last-update[hidden] { display: none; }
         .main-content, .charts { min-width: 0; }
         .controls { width: 100%; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
-        .controls-content { display: grid; grid-template-columns: 1fr 1.4fr .85fr; align-items: start; gap: 12px 24px; }
+        .controls-content { display: grid; grid-template-columns: 1fr 1.15fr 1.4fr .85fr; align-items: start; gap: 12px 24px; }
         .control-group { min-width: 0; }
         .group-heading { display: block; color: var(--muted); font-size: 13px; font-weight: 400; margin-bottom: 6px; }
         .radio-group { display: flex; flex-wrap: wrap; gap: 4px 14px; min-height: 40px; align-items: center; }
@@ -150,7 +150,8 @@
             .controls-content { grid-template-columns: 1fr 1fr; gap: 12px 16px; padding-top: 14px; }
             .frequency-group { grid-column: 1 / -1; grid-row: 2; }
             .breakdown-group { grid-column: 2; grid-row: 1; }
-            .ambiguous-option { grid-row: 3; }
+            .model-group { grid-row: 3; grid-column: 1 / -1; }
+            .ambiguous-option { grid-row: 4; }
             .radio-group label { min-height: 36px; font-size: 14px; }
             .radio-group { gap: 0 12px; }
             select { font-size: 16px; min-height: 44px; }
@@ -222,6 +223,14 @@
                         <label><input type="radio" name="series" value="headline" checked> Headline PCE</label>
                         <label><input type="radio" name="series" value="core" aria-label="Core PCE (ex. food & energy)"> Core PCE</label>
                     </div>
+                </div>
+
+                <div class="control-group model-group">
+                    <label class="group-heading" for="modelSpec">Regression specification</label>
+                    <select id="modelSpec">
+                        <option value="levels">Log levels</option>
+                        <option value="differences">First differences of logs</option>
+                    </select>
                 </div>
 
                 <div class="control-group frequency-group">
@@ -321,7 +330,11 @@
     <script>
         // Every deployment publishes data under content-versioned URLs. Only the
         // small manifest is polled; CSVs are fetched again when the release changes.
-        const RELEASE_FILES = ['supply_demand_baseline.csv', 'supply_demand_ambiguous.csv', 'supply_demand_quarterly.csv', 'supply_demand_goods_services.csv', 'supply_demand_goods_services_ambiguous.csv', 'supply_demand_precision.csv', 'supply_demand_public.xlsx', 'data-update.json'];
+        const RELEASE_FILES = ['supply_demand_baseline.csv', 'supply_demand_ambiguous.csv', 'supply_demand_quarterly.csv', 'supply_demand_goods_services.csv', 'supply_demand_goods_services_ambiguous.csv', 'supply_demand_precision.csv', 'supply_demand_public.xlsx', 'data-update.json', 'fd_supply_demand_baseline.csv', 'fd_supply_demand_ambiguous.csv', 'fd_supply_demand_quarterly.csv', 'fd_supply_demand_goods_services.csv', 'fd_supply_demand_goods_services_ambiguous.csv', 'fd_supply_demand_precision.csv', 'fd_supply_demand_public.xlsx'];
+        function modelPrefix() {
+            return document.getElementById('modelSpec').value === 'differences' ? 'fd_' : '';
+        }
+
         let activeDataRelease = null;
         let refreshInProgress = false;
         let lastDataCheck = 0;
@@ -501,7 +514,7 @@
 
             const blob = await (await fetch(dataUrl)).blob();
 
-            const filename = `supply_demand_${startDate}_to_${endDate}.png`;
+            const filename = `${modelPrefix()}supply_demand_${startDate}_to_${endDate}.png`;
             if (action === 'share' && navigator.canShare && navigator.share) {
                 try {
                     const file = new File([blob], filename, { type: 'image/png' });
@@ -703,7 +716,7 @@
                     return;
                 }
                 const keys = ['Baseline', 'Ambiguous', 'Quarterly', 'Goods_Services', 'Goods_Services_Ambiguous', 'Precision'];
-                const candidate = Object.fromEntries(texts.map((text, i) => [keys[i], parseCSV(text)]));
+                const candidate = Object.fromEntries(texts.map((text, i) => [(names[i].startsWith('fd_') ? 'fd_' : '') + keys[i % keys.length], parseCSV(text)]));
                 for (const rows of Object.values(candidate)) {
                     if (!rows.length || rows.some((row, i) => typeof row.date !== 'string' || !/^\d{4}-\d{2}/.test(row.date) || (i && row.date <= rows[i - 1].date))) throw new Error('Invalid data dates.');
                     if (Object.entries(rows.at(-1)).some(([key, value]) => key !== 'date' && !Number.isFinite(value))) throw new Error('Incomplete latest data.');
@@ -766,6 +779,7 @@
             updatePrecisionFiltersVisibility();
             updateCharts();
         });
+        document.getElementById('modelSpec').addEventListener('change', updateCharts);
         document.getElementById('showAmbiguous').addEventListener('change', updateCharts);
 
         let sliderDebounceTimer = null;
@@ -958,9 +972,10 @@
                 if (loading) loading.classList.add('hidden');
             }
 
-            document.getElementById('chartTitle').textContent = mainConfig.title;
+            document.getElementById('chartTitle').textContent = mainConfig.title + (modelPrefix() ? ' · First differences' : '');
             const headingParts = [series === 'headline' ? 'Headline PCE' : 'Core PCE',
                 {yearly: 'Year-over-year', monthly: 'Month-over-month', quarterly: 'Quarter-over-quarter'}[frequency]];
+            if (modelPrefix()) headingParts.push('First differences');
             if (breakdown !== 'baseline') headingParts.push({precision: 'Precision levels', goods: 'Goods', services: 'Non-housing services', housing: 'Housing'}[breakdown]);
             document.getElementById('chartHeading').textContent = headingParts.join(' · ');
         }
@@ -1113,7 +1128,7 @@
             } else {
                 sheetName = showAmbiguous ? 'Ambiguous' : 'Baseline';
             }
-            return allData[sheetName] || [];
+            return allData[modelPrefix() + sheetName] || [];
         }
 
         const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1229,10 +1244,11 @@
 
         async function downloadFullDataset() {
             // Download the full Excel file from GitHub
-            const url = await latestDataFileUrl('supply_demand_public.xlsx');
+            const name = modelPrefix() + 'supply_demand_public.xlsx';
+            const url = await latestDataFileUrl(name);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'supply_demand_public.xlsx';
+            a.download = name;
             a.click();
         }
 
@@ -1289,7 +1305,7 @@
             const startDate = filteredData[0]?.date?.substring(0, 7) || 'start';
             const endDate = filteredData[filteredData.length - 1]?.date?.substring(0, 7) || 'end';
             const filterSuffix = breakdown === 'precision' && precisionFilter !== 'all' ? `_${precisionFilter}` : '';
-            const filename = `supply_demand_${series}_${frequency}_${breakdown}${filterSuffix}_${startDate}_to_${endDate}.csv`;
+            const filename = `${modelPrefix()}supply_demand_${series}_${frequency}_${breakdown}${filterSuffix}_${startDate}_to_${endDate}.csv`;
 
             const blob = new Blob([csv], { type: 'text/csv' });
             const url = window.URL.createObjectURL(blob);
