@@ -194,9 +194,8 @@
         .model-help summary { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid currentColor; border-radius: 50%; list-style: none; font-size: 15px; line-height: 1; }
         .model-help summary::-webkit-details-marker { display: none; }
         .model-help p { clear: both; padding: 6px 0 2px; line-height: 1.5; }
-        .ambiguous-help { margin-top: 4px; color: var(--muted); font-size: 13px; max-width: 72ch; }
-        .ambiguous-help summary { width: fit-content; cursor: pointer; }
-        .ambiguous-help p { padding: 6px 0 2px; line-height: 1.5; }
+        .ambiguous-option > label { float: left; margin-right: 6px; }
+        .ambiguous-help { padding-top: 4px; max-width: 72ch; }
         .data-refresh-status { flex-basis: 100%; font-size: 12px; color: var(--muted); }
     </style>
 </head>
@@ -266,7 +265,8 @@
                     <label class="checkbox-row">
                         <input type="checkbox" id="showAmbiguous" checked>
                         <span>Model with ambiguous category</span>
-                    </label><details class="ambiguous-help"><summary>About this option</summary><p>Categories with weak price or quantity signals are grouped as ambiguous. Turning this off uses the baseline classification for the supply and demand contributions.</p></details>
+                    </label>
+                    <details class="model-help ambiguous-help"><summary aria-label="Help with the ambiguous category">?</summary><p>Categories with weak price or quantity signals are grouped as ambiguous. Turning this off uses the baseline classification for the supply and demand contributions.</p></details>
                 </div>
 
 
