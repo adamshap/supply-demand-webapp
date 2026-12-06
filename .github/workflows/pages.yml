@@ -5,6 +5,7 @@ on:
     paths: ['supply_demand_webapp.html', 'supply_demand_*.csv', 'fd_supply_demand_*', 'supply_demand_public.xlsx', 'data-update.json', 'preview.png', 'automation/package_site.py', 'automation/preview/**', '.github/workflows/*pages.yml']
   workflow_dispatch:
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
