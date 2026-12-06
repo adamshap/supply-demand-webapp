@@ -191,7 +191,8 @@
         }
         .model-group > label { float: left; margin-right: 10px; }
         .model-help { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
-        .model-help summary { width: fit-content; margin-left: auto; }
+        .model-help summary { width: fit-content; margin-left: auto; list-style: none; font-size: 16px; }
+        .model-help summary::-webkit-details-marker { display: none; }
         .model-help p { clear: both; padding: 6px 0 2px; line-height: 1.5; }
         .ambiguous-help { margin-top: 4px; color: var(--muted); font-size: 13px; max-width: 72ch; }
         .ambiguous-help summary { width: fit-content; cursor: pointer; }
