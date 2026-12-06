@@ -981,10 +981,9 @@
                 if (loading) loading.classList.add('hidden');
             }
 
-            document.getElementById('chartTitle').textContent = mainConfig.title + (modelPrefix() ? ' · First differences' : '');
+            document.getElementById('chartTitle').textContent = mainConfig.title;
             const headingParts = [series === 'headline' ? 'Headline PCE' : 'Core PCE',
                 {yearly: 'Year-over-year', monthly: 'Month-over-month', quarterly: 'Quarter-over-quarter'}[frequency]];
-            if (modelPrefix()) headingParts.push('First differences');
             if (breakdown !== 'baseline') headingParts.push({precision: 'Precision levels', goods: 'Goods', services: 'Non-housing services', housing: 'Housing'}[breakdown]);
             document.getElementById('chartHeading').textContent = headingParts.join(' · ');
         }
