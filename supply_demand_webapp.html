@@ -34,8 +34,9 @@
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script data-goatcounter="https://supplydemand.goatcounter.com/count"
             async src="//gc.zgo.at/count.js"></script>
+    <link rel="stylesheet" href="https://adamshap.github.io/data-dashboard/assets/dashboard-shell.css">
     <style>
-        :root { --blue: #4a7ba7; --ink: #233342; --muted: #647180; --line: #e3e9ef; --wash: #f6f8fa; }
+        :root { --blue: #174f7c; --ink: #243640; --muted: #60727d; --line: #e1e7ea; --wash: #f7f9fa; }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: white; color: var(--ink); line-height: 1.5; -webkit-font-smoothing: antialiased; }
         button, input, select { font: inherit; }
@@ -43,7 +44,7 @@
         button { -webkit-tap-highlight-color: transparent; }
         button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #005a93; outline-offset: 3px; }
         .container { max-width: 1200px; margin: 0 auto; padding: 18px 28px 0; }
-        header .container { padding-top: 28px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+        header .container { padding-top: 0; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
         header h1 { font-size: clamp(24px, 2.5vw, 32px); font-weight: 600; line-height: 1.22; letter-spacing: -.6px; margin-bottom: 8px; }
         header p { color: var(--muted); font-size: 15px; line-height: 1.5; }
         .citation { margin-top: 8px; font-size: 13px; color: var(--muted); }
@@ -59,7 +60,7 @@
         .radio-group label, .checkbox-row { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; line-height: 1.4; }
         input[type="radio"], input[type="checkbox"] { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--blue); cursor: pointer; }
         .radio-group label:has(input:disabled) { color: #8c97a2; }
-        select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid transparent; background: var(--wash); border-radius: 8px; color: var(--ink); font-size: 14px; }
+        select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #d4dfe4; background: var(--wash); border-radius: 8px; color: var(--ink); font-size: 14px; }
         .ambiguous-option { grid-column: 1 / -1; }
         .checkbox-row { min-height: 28px; }
         .mobile-toggle { display: none; }
@@ -92,7 +93,7 @@
         .precision-filters-group { display: flex; flex-wrap: wrap; gap: 8px 20px; }
         .precision-filters-group label { display: flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
         .chart-share-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
-        .share-chart-btn-prominent { min-height: 40px; padding: 6px 0; background: none; border: 0; border-radius: 0; color: #4a7ba7; font-size: 13px; font-weight: 500; cursor: pointer; }
+        .share-chart-btn-prominent { min-height: 40px; padding: 6px 0; background: none; border: 0; border-radius: 0; color: var(--blue); font-size: 13px; font-weight: 500; cursor: pointer; }
         .share-chart-btn-prominent:hover { text-decoration: underline; text-underline-offset: 3px; }
         .share-chart-btn-prominent:disabled { color: var(--muted); cursor: wait; }
         .share-icon { display: none; }
@@ -106,7 +107,7 @@
           margin: 48px auto 0;
           padding: 14px 0 20px;
           border-top: 1px solid #e4e9eb;
-          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+          font-family: inherit;
           font-size: 13px;
           color: #71828b;
           line-height: 1.5;
@@ -137,15 +138,15 @@
         }
         @media (max-width: 768px) {
             .container { padding: 14px 16px 0; }
-            header .container { padding-top: 20px; padding-bottom: 14px; }
+            header .container { padding-top: 0; padding-bottom: 14px; }
             header h1 { font-size: 23px; letter-spacing: -.4px; }
             header p { font-size: 14px; }
             .citation { font-size: 12px; line-height: 1.6; }
             .data-status { font-size: 12px; gap: 2px 12px; }
             .controls { padding-bottom: 10px; margin-bottom: 14px; }
-            .mobile-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 14px; min-height: 44px; background: var(--blue); color: white; border: 1px solid transparent; border-radius: 8px; font-size: 14px; font-weight: 600; }
-            #toggleIcon { font-size: 10px; transition: transform .15s; }
-            .controls:not(.collapsed) #toggleIcon { transform: rotate(180deg); }
+            .mobile-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; min-height: 38px; background: var(--wash); color: var(--ink); border: 1px solid #d4dfe4; border-radius: 8px; font-size: 14px; font-weight: 500; }
+            #toggleIcon { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: -4px 2px 0 0; }
+            .controls:not(.collapsed) #toggleIcon { transform: rotate(225deg); margin-top: 3px; }
             .controls.collapsed .controls-content { display: none; }
             .controls-content { grid-template-columns: 1fr 1fr; gap: 12px 16px; padding-top: 14px; }
             .frequency-group { grid-column: 1 / -1; grid-row: 2; }
@@ -177,8 +178,8 @@
         .header-copy { min-width: 0; }
         .data-downloads { display: flex; gap: 8px; flex-wrap: wrap; max-width: 310px; }
         .download-caption { flex-basis: 100%; font-size: 12px; color: var(--muted); margin-bottom: 1px; }
-        .desktop-data-slot .download-btn { min-height: 40px; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; font-size: 13px; font-weight: 500; background: var(--wash); color: var(--blue); white-space: nowrap; }
-        .desktop-data-slot .download-btn:first-of-type { background: var(--blue); color: white; }
+        .desktop-data-slot .download-btn { min-height: 40px; padding: 8px 12px; border: 1px solid #d4dfe4; border-radius: 8px; font-size: 13px; font-weight: 500; background: var(--wash); color: var(--ink); white-space: nowrap; }
+        .desktop-data-slot .download-btn:hover { background: #edf3f6; border-color: #c3d2da; }
         .mobile-data-slot { display: contents; }
         @media (max-width: 768px) {
             .header-layout { display: block; }
@@ -199,7 +200,21 @@
         .data-refresh-status { flex-basis: 100%; font-size: 12px; color: var(--muted); }
     </style>
 </head>
-<body>
+<body class="dashboard-companion">
+    <div class="dashboard-shell">
+        <div class="dashboard-navigation">
+            <nav class="dashboard-tabs" aria-label="Dashboard sections">
+                <a href="https://adamshap.github.io/data-dashboard/">Inflation</a>
+                <a href="https://adamshap.github.io/data-dashboard/spending.html">Real activity</a>
+                <a href="https://adamshap.github.io/data-dashboard/labor.html">Labor market</a>
+                <a href="https://adamshap.github.io/data-dashboard/chart-genie.html">Chart Genie</a>
+            </nav>
+            <nav class="dashboard-related" aria-label="Other dashboards">
+                <a href="https://adamshap.github.io/ismi-webapp/ism_webapp.html">ISMI</a>
+                <a href="https://adamshap.github.io/supply-demand-webapp/" aria-current="page">Supply &amp; demand</a>
+            </nav>
+        </div>
+    </div>
     <header>
         <div class="container">
 <div class="header-layout"><div class="header-copy">            <h1>Supply and Demand Driven PCE Inflation</h1>
@@ -217,7 +232,7 @@
             <aside class="controls collapsed" id="controlsPanel">
                 <button class="mobile-toggle" id="mobileToggle" onclick="toggleControls()" aria-expanded="false" aria-controls="controlsContent">
                     <span>Chart options</span>
-                    <span id="toggleIcon" aria-hidden="true">▼</span>
+                    <span id="toggleIcon" aria-hidden="true"></span>
                 </button>
 
                 <div class="controls-content" id="controlsContent">
