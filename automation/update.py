@@ -13,6 +13,7 @@ import tempfile
 import numpy as np
 import pandas as pd
 
+from bea_workbook import tables
 from bea import BeaClient, fingerprint
 from data import inputs
 from engine import calculate
@@ -112,8 +113,7 @@ def run(root, mode, full_history, cached_inputs, output, expected_month=None, re
         client = BeaClient(os.environ.get('BEA_API_KEY', ''))
         years = f'{now.year - 1},{now.year}'
         def download(years):
-            return inputs(client.table('U20404', years), client.table('U20405', years),
-                          client.table('U20403', years), mapping)
+            return inputs(*tables(client, ('U20404', 'U20405', 'U20403'), years), mapping)
         try:
             probe = download(years)
         except RuntimeError:
