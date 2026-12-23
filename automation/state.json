@@ -1,24 +1,24 @@
 {
-  "latest_month": "2026-10",
+  "latest_month": "2026-11",
   "model_version": "2026-11-unit-leverage-stata-v2",
-  "probe_sha256": "73d7814aab6df53fe1956c068c564e3afa03242e17bc5b753fb6ebc1dd58711c",
-  "inputs_sha256": "1193ad8931eafd110e3447e118ae175354f988958e006b70b684a310470e467a",
+  "probe_sha256": "0a9df95d13d430bcccdb84781d98407f6dcd17cd2f353f8b4e496017d8144913",
+  "inputs_sha256": "2be20e57658083c91c0fbc5fd97ea5d8d06ee5a14293ea240cd67a40e209123b",
   "published_files_sha256": {
-    "supply_demand_baseline.csv": "d570f7a1b6a658e42fc235a20af3c4f2095a7015ad21a811a1aa3491c1f691ab",
-    "supply_demand_ambiguous.csv": "8e4c7e9de19bdb79ffa2c444c7e8fdef3bb885384e086c1ef79412539df01196",
-    "supply_demand_quarterly.csv": "1f69a66186b42d4ff8f9f9b297cba4ddfa09d61fc55d7cfe0344e547ccaa85b5",
-    "supply_demand_goods_services.csv": "0ffdfb169371e4240ce5343a0d59fb787910a9d181121e2abb1ea8b7fea05568",
-    "supply_demand_goods_services_ambiguous.csv": "f1c0796c962907b86bb8ef570998687dc2cada92bd12d30c1c77f182de4fec15",
-    "supply_demand_precision.csv": "11314a5af24079cf10a1f96ef395db970be81ff668e222147862b344e9f8ebd9",
-    "supply_demand_public.xlsx": "2b9a1d672cb70e635e839077465150017b133a4f1f30165f2fefd92c900e155e",
-    "fd_supply_demand_ambiguous.csv": "72e9ffeeee1f8e16bc632f692530aa93b99810ec50f173bd513d2e95f7012dba",
-    "fd_supply_demand_baseline.csv": "04a14f470d95266c0bc69d88b064d070539f7b504e94dc6e09b44693621c4d4a",
-    "fd_supply_demand_goods_services.csv": "99c901a6775b0aedff95ca3dd7e6f194789f5e8a2a888d41f340ad14fd40e7f8",
-    "fd_supply_demand_goods_services_ambiguous.csv": "6aea30801bb859c269416f436d6d89f6229450bd7c6d00322c7054e2cf17d36c",
-    "fd_supply_demand_precision.csv": "7c02773b758b19a22c41fffc4700dc3f7ba113a89b9eae16f984722d3e92723c",
-    "fd_supply_demand_public.xlsx": "0677f82739da971ee824ddbdab2dc578acce2ccc29733d33ec264377c8e6bc92",
-    "fd_supply_demand_quarterly.csv": "90f7975cac983b70fa52aa105f34946025b4ba14be2002ddeb85ad893e5c9e55"
+    "supply_demand_baseline.csv": "ff3debfb48af12b37d23ff89469f1de1ddebef29ad6bb33284233290b3469930",
+    "supply_demand_ambiguous.csv": "ff640ed3f304009401607b3f9803d606ed5e2ce32452bb7dda9081010703ad10",
+    "supply_demand_quarterly.csv": "80d17f031ed8541bb316a8490f38b1067afbdd2e8b76ed805b8d56c72e476bc3",
+    "supply_demand_goods_services.csv": "3c68b375daa8f8ac8728d1a15d902bd25432c340ae730446b7d4799e87c16164",
+    "supply_demand_goods_services_ambiguous.csv": "bac1899a9b59cc320adc60fe35daf037490d6ab802690c03a936d4ec6d70f1a7",
+    "supply_demand_precision.csv": "93a599d3b903f8e5fc2ce0ffbb57d22af55bcc1603064243764b22020d02d434",
+    "supply_demand_public.xlsx": "d3b11728534e50798f2955110f84e42fc9d789b127d69ad45bcebaafe74691f9",
+    "fd_supply_demand_baseline.csv": "075c008f1f117a7dd4e944853d38173cde894f519099bc86aba0b5338e8232a4",
+    "fd_supply_demand_ambiguous.csv": "1a71bd25e99f7e4536436f1d92e2bcd86c60548d81aac8ec224a03cd78ce6375",
+    "fd_supply_demand_quarterly.csv": "161c3f2582d9cc3482e1bd6f43fccffe37a46902a45b09905db4f600820bc858",
+    "fd_supply_demand_goods_services.csv": "60144dbae915377c653b8ddfba7e062f45e5fefa1019b4cf9def4c31885746da",
+    "fd_supply_demand_goods_services_ambiguous.csv": "d741241d601a485e67a752a6c93c07ce360f69b0436328b19779fe37972bbe79",
+    "fd_supply_demand_precision.csv": "fd6c4c98287facbd4b3ded2b81cffb79846c4b4ad730b95c16d52a1243397032",
+    "fd_supply_demand_public.xlsx": "1aec57a54b7ed1f81e10b5e8f3cf3ad5a366f1fb2e53f916f51a1f261fe4f146"
   },
   "last_full_rebuild_data_month": "2026-10",
-  "last_successful_change_utc": "2026-11-26T05:33:41.997418+00:00"
+  "last_successful_change_utc": "2026-12-23T15:46:04.433240+00:00"
 }
