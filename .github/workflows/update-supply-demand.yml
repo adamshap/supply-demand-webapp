@@ -1,13 +1,16 @@
 name: Update supply/demand from BEA
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/update-supply-demand.yml']
   schedule:
     # Eastern time, including DST. Retry every 10 minutes for the first hour,
     # then hourly; the official release calendar skips completed/not-due data.
-    - cron: '34,44,54 8 * * *'
+    - cron: '31,41,51 8 * * *'
       timezone: 'America/New_York'
-    - cron: '4,14,24 9 * * *'
+    - cron: '1,11,21 9 * * *'
       timezone: 'America/New_York'
-    - cron: '34 0-7,9-23 * * *'
+    - cron: '31 0-7,9-23 * * *'
       timezone: 'America/New_York'
   workflow_dispatch:
     inputs:
@@ -31,7 +34,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   calculate:
-    if: github.event_name != 'schedule' || vars.BEA_AUTO_UPDATE_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.BEA_AUTO_UPDATE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -51,7 +54,7 @@ jobs:
       - name: Check official BEA release calendar
         id: calendar
         env:
-          FOLLOW_CALENDAR: ${{ github.event_name == 'schedule' || inputs.follow_calendar }}
+          FOLLOW_CALENDAR: ${{ github.event_name != 'workflow_dispatch' || inputs.follow_calendar }}
         run: |
           args=()
           if [ "$FOLLOW_CALENDAR" != 'true' ]; then args+=(--bypass); fi
@@ -69,7 +72,7 @@ jobs:
         id: update
         env:
           BEA_API_KEY: ${{ secrets.BEA_API_KEY }}
-          UPDATE_MODE: ${{ github.event_name == 'schedule' && 'update' || inputs.mode }}
+          UPDATE_MODE: ${{ github.event_name != 'workflow_dispatch' && 'update' || inputs.mode }}
           FULL_HISTORY: ${{ inputs.full_history }}
           EXPECTED_MONTH: ${{ steps.calendar.outputs.expected_month }}
           RELEASE_UTC: ${{ steps.calendar.outputs.release_utc }}
