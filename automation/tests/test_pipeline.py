@@ -93,13 +93,31 @@ class PipelineTests(unittest.TestCase):
 
     def test_full_benchmark_accepts_revised_and_rebased_history(self):
         from revision_scenarios import scenario
+        import shutil
         paths=[ROOT/name for name in PUBLIC_FILES]+[ROOT/'automation/state.json',ROOT/'data-update.json']
         before=[p.read_bytes() for p in paths]
         revised=scenario(self.panel,self.categories,'benchmark_revision')
         with tempfile.TemporaryDirectory() as folder:
             folder=Path(folder);cached=folder/'revised.csv.gz'
             revised.to_csv(cached,compression='gzip')
-            report=run(ROOT,'validate',True,cached,folder/'candidate')
+            # The October replay must never depend on the current production month.
+            root=folder/'baseline'
+            (root/'automation').mkdir(parents=True)
+            for name in ('categories.csv','schema.json'):
+                shutil.copyfile(ROOT/'automation'/name,root/'automation'/name)
+            (root/'automation/state.json').write_text(json.dumps({'latest_month':'2026-10'}))
+            (root/'data-update.json').write_text(json.dumps({
+                'data_through':'2026-10','bea_release_date':'2026-11-25'}))
+            for prefix in ('','fd_'):
+                csvs,excels=(self.csvs,self.excels) if not prefix else candidates(
+                    self.panel,self.categories,self.schema,True,first_differences=True)
+                for file,frame in csvs.items():
+                    frame.to_csv(root/(prefix+file),index=False)
+                write_frames(excels,FIX/'supply_demand_public.xlsx',root/(prefix+'supply_demand_public.xlsx'))
+            inputs=[root/p.relative_to(ROOT) for p in paths]
+            untouched=[p.read_bytes() for p in inputs]
+            report=run(root,'validate',True,cached,folder/'candidate')
+            self.assertEqual(untouched,[p.read_bytes() for p in inputs])
             self.assertTrue(report['full_history'])
             self.assertEqual(report['latest_month'],'2026-10')
             self.assertTrue(all((folder/'candidate'/name).exists() for name in PUBLIC_FILES))
