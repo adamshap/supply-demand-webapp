@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 
 import numpy as np
 import pandas as pd
@@ -204,6 +205,21 @@ def run(root, mode, full_history, cached_inputs, output, expected_month=None, re
     return report
 
 
+def run_with_retries(args):
+    # Only a stale release is safe to repeat. Never retry a failed validation or write.
+    for delay in (0, 60, 120, 180):
+        if delay:
+            print(f'BEA has not reached {args.expected_month}. Retrying in {delay}s.', flush=True)
+            time.sleep(delay)
+        report = run(args.root, args.mode, args.full_history, args.cached_inputs, args.output,
+                     args.expected_month, args.release_utc)
+        if (report['status'] != 'waiting_for_release' or args.mode != 'update'
+                or not args.expected_month or args.cached_inputs):
+            return report
+    print('::warning::BEA is still pending. The next calendar check will retry.')
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
@@ -214,8 +230,7 @@ def main():
     parser.add_argument('--expected-month')
     parser.add_argument('--release-utc')
     args = parser.parse_args()
-    report = run(args.root, args.mode, args.full_history, args.cached_inputs, args.output,
-                 args.expected_month, args.release_utc)
+    report = run_with_retries(args)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, indent=2))
