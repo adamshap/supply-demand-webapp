@@ -409,6 +409,12 @@
             window.addEventListener('pageshow', event => { if (event.persisted) check(); });
         }
 
+        function activeDatePreset() {
+            const presetAction = document.querySelector('.preset-chips button.active')?.getAttribute('onclick');
+            const presetMatch = /^setDateRange\((\d+|'all')\)$/.exec(presetAction || '');
+            return presetMatch ? presetMatch[1] === "'all'" ? 'all' : Number(presetMatch[1]) : null;
+        }
+
         // Render from the selected data at a fixed size; never enlarge a phone screenshot.
         function renderExportChart(liveChart) {
             const copy = value => {
@@ -758,9 +764,7 @@
                 const previousSheet = getSheetData(frequency, breakdown, ambiguous);
                 const endInput = document.getElementById('endDateInput');
                 const wasAtLatest = initial || endInput.value >= (previousSheet.at(-1)?.date.slice(0, 7) || '');
-                const presetAction = document.querySelector('.preset-chips button.active')?.getAttribute('onclick');
-                const presetMatch = /^setDateRange\((\d+|'all')\)$/.exec(presetAction || '');
-                const preset = presetMatch ? presetMatch[1] === "'all'" ? 'all' : Number(presetMatch[1]) : null;
+                const preset = activeDatePreset();
                 allData = candidate;
                 activeDataRelease = release;
                 lastLoadedCsvText = signature;
@@ -792,18 +796,18 @@
         document.querySelectorAll('input[name="series"]').forEach(input => {
             input.addEventListener('change', updateCharts);
         });
-        document.querySelectorAll('input[name="frequency"]').forEach(input => {
-            input.addEventListener('change', function() {
-                updateQuarterlyAvailability();
-                updateCharts();
-            });
-        });
-
-        document.getElementById('breakdown').addEventListener('change', function() {
+        function onSheetChange() {
+            // Leaving Baseline can also switch Quarterly back to Year-over-year.
             updateQuarterlyAvailability();
             updatePrecisionFiltersVisibility();
-            updateCharts();
+            const preset = activeDatePreset();
+            if (preset === null) updateCharts();
+            else setDateRange(preset);
+        }
+        document.querySelectorAll('input[name="frequency"]').forEach(input => {
+            input.addEventListener('change', onSheetChange);
         });
+        document.getElementById('breakdown').addEventListener('change', onSheetChange);
         document.getElementById('modelSpec').addEventListener('change', updateCharts);
         document.getElementById('showAmbiguous').addEventListener('change', updateCharts);
 
@@ -811,11 +815,9 @@
         function debouncedUpdateCharts() {
             clearTimeout(sliderDebounceTimer);
             // Slider drag → point count changes → snap instead of tween.
-            // Also clear the preset chip selection since the user is picking a custom range.
-            sliderDebounceTimer = setTimeout(() => {
-                document.querySelectorAll('.preset-chips button.active').forEach(b => b.classList.remove('active'));
-                updateCharts('none');
-            }, 150);
+            // A frequency change during the debounce must respect the manual selection.
+            document.querySelectorAll('.preset-chips button.active').forEach(b => b.classList.remove('active'));
+            sliderDebounceTimer = setTimeout(() => updateCharts('none'), 150);
         }
         const startSliderEl = document.getElementById('startDateSlider');
         const endSliderEl = document.getElementById('endDateSlider');
@@ -1096,8 +1098,8 @@
                     }
                 ];
 
-                // Add ambiguous in the middle (only when showAmbiguous is true and using Ambiguous sheet)
-                if (showAmbiguous) {
+                // The hidden checkbox retains the preference for monthly and yearly data.
+                if (showAmbiguous && frequency !== 'quarterly') {
                     datasets.push({
                         label: 'Ambiguous',
                         data: data.map(d => ({
@@ -1199,7 +1201,7 @@
                                 const ticks = scale.ticks;
                                 if (ticks.length > limit) scale.ticks = Array.from({length: limit}, (_, i) => ticks[Math.round(i * (ticks.length - 1) / (limit - 1))]);
                             },
-                            ticks: { autoSkip: false, maxRotation: 0, font: { size: 11 } },
+                            ticks: { source: 'data', autoSkip: false, maxRotation: 0, font: { size: 11 } },
                             grid: {
                                 display: false
                             }
@@ -1255,7 +1257,8 @@
                                         label += ': ';
                                     }
                                     if (context.parsed.y !== null) {
-                                        label += context.parsed.y.toFixed(2) + ' percentage points';
+                                        const unit = context.chart.width <= 600 ? ' pp' : ' percentage points';
+                                        label += context.parsed.y.toFixed(2) + unit;
                                     }
                                     return label;
                                 }
