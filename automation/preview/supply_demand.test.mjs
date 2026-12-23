@@ -44,6 +44,52 @@ async function openDashboard(browser, width) {
   return page;
 }
 
+test('Year-over-year chart and CSV retain missing months and measured zeros', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+  t.after(() => browser.close());
+  const page = await openDashboard(browser, 1440);
+  await page.getByRole('button', {name: 'All', exact: true}).click();
+  const values = () => page.evaluate(() => {
+    const {datasets} = Chart.getChart('mainChart').data;
+    return Object.fromEntries(datasets[0].data.map(({x}, i) =>
+      [x.slice(0, 7), datasets.map(d => d.data[i].y)]));
+  });
+  const chart = await values();
+  const download = page.waitForEvent('download');
+  await page.getByText('Chart data (CSV)', {exact: true}).click();
+  const csv = (await readFile(await (await download).path(), 'utf8')).trim().split(/\r?\n/);
+  assert.equal(csv[0], 'date,Demand-driven,Ambiguous,Supply-driven');
+  for (let month = 1; month <= 11; month++) {
+    const date = '1969-' + String(month).padStart(2, '0');
+    assert.deepEqual(chart[date], [null, null, null], date);
+    assert.equal(csv[month], date + ',,,');
+  }
+  assert.ok(chart['1969-12'].every(Number.isFinite));
+  assert.equal(csv[12], '1969-12,' + chart['1969-12'].join(','));
+  // Use a measured zero from this release so historical revisions can move it.
+  const source = await readFile(path.join(root, 'supply_demand_ambiguous.csv'), 'utf8');
+  const [header, ...rows] = source.trim().split(/\r?\n/).map(line => line.split(','));
+  const amb = header.indexOf('amb_hdln_yoy');
+  const zero = rows.find(row => row[amb] === '0');
+  assert.ok(zero, 'Expected a measured zero in the ambiguous series');
+  const [year, month] = zero[0].split('m');
+  const date = year + '-' + month.padStart(2, '0');
+  assert.equal(chart[date][1], 0);
+  assert.equal(csv.find(line => line.startsWith(date + ',')).split(',')[2], '0');
+
+  await page.locator('input[value="monthly"]').check();
+  assert.ok((await values())['1969-01'].every(Number.isFinite));
+  await page.locator('input[value="yearly"]').check();
+  assert.deepEqual((await values())['1969-01'], [null, null, null]);
+  await page.locator('#breakdown').selectOption('precision');
+  for (const filter of ['all', 'high_and_above', 'very_high']) {
+    await page.locator('input[name="mainPrecisionFilter"][value="' + filter + '"]').check();
+    const precision = await values();
+    assert.ok(precision['1969-01'].every(v => v === null), filter);
+    assert.ok(precision['1969-12'].every(Number.isFinite), filter);
+  }
+});
+
 for (const width of [320, 1440]) {
   test('Supply and demand ranges, dates, CSV and tooltip at ' + width + 'px', async t => {
     const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});

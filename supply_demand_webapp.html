@@ -695,8 +695,9 @@
                             row[header] = value;
                         }
                     } else {
-                        // Try to parse as number, otherwise keep as string
-                        row[header] = isNaN(value) || value === '' ? value : parseFloat(value);
+                        // A blank contribution is missing, while a measured zero is valid.
+                        const number = value?.trim() ? Number(value) : NaN;
+                        row[header] = Number.isFinite(number) ? number : null;
                     }
                 });
                 data.push(row);
@@ -1006,6 +1007,11 @@
             document.getElementById('chartHeading').textContent = headingParts.join(' · ');
         }
 
+        // A precision group needs every contribution to report a total.
+        function sumContributions(...values) {
+            return values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) : null;
+        }
+
         function getChartConfigWithData(series, frequency, breakdown, showAmbiguous, data, precisionFilter = 'all') {
             const s = series === 'headline' ? 'hdln' : 'core';
             const f = frequency === 'monthly' ? 'mom' : frequency === 'yearly' ? 'yoy' : 'qoq';
@@ -1050,7 +1056,7 @@
                         { label: `Demand (${precLabels.HH})`, data: data.map(d => ({ x: d.date, y: d[`dem_HH_${s}_${f}`] })), backgroundColor: colors.demandHH },
                         { label: 'Ambiguous', data: data.map(d => ({
                             x: d.date,
-                            y: (d[`amb_${s}_${f}`] || 0) + (d[`dem_L_${s}_${f}`] || 0) + (d[`dem_H_${s}_${f}`] || 0) + (d[`sup_L_${s}_${f}`] || 0) + (d[`sup_H_${s}_${f}`] || 0)
+                            y: sumContributions(d[`amb_${s}_${f}`], d[`dem_L_${s}_${f}`], d[`dem_H_${s}_${f}`], d[`sup_L_${s}_${f}`], d[`sup_H_${s}_${f}`])
                         })), backgroundColor: colors.ambiguous },
                         { label: `Supply (${precLabels.HH})`, data: data.map(d => ({ x: d.date, y: d[`sup_HH_${s}_${f}`] })), backgroundColor: colors.supplyHH }
                     ];
@@ -1059,15 +1065,15 @@
                     datasets = [
                         { label: `Demand (${precLabels.HandAbove})`, data: data.map(d => ({
                             x: d.date,
-                            y: (d[`dem_H_${s}_${f}`] || 0) + (d[`dem_HH_${s}_${f}`] || 0)
+                            y: sumContributions(d[`dem_H_${s}_${f}`], d[`dem_HH_${s}_${f}`])
                         })), backgroundColor: colors.demandH },
                         { label: 'Ambiguous', data: data.map(d => ({
                             x: d.date,
-                            y: (d[`amb_${s}_${f}`] || 0) + (d[`dem_L_${s}_${f}`] || 0) + (d[`sup_L_${s}_${f}`] || 0)
+                            y: sumContributions(d[`amb_${s}_${f}`], d[`dem_L_${s}_${f}`], d[`sup_L_${s}_${f}`])
                         })), backgroundColor: colors.ambiguous },
                         { label: `Supply (${precLabels.HandAbove})`, data: data.map(d => ({
                             x: d.date,
-                            y: (d[`sup_H_${s}_${f}`] || 0) + (d[`sup_HH_${s}_${f}`] || 0)
+                            y: sumContributions(d[`sup_H_${s}_${f}`], d[`sup_HH_${s}_${f}`])
                         })), backgroundColor: colors.supplyH }
                     ];
                 } else {
@@ -1092,7 +1098,7 @@
                         label: 'Demand-driven',
                         data: data.map(d => ({
                             x: d.date,
-                            y: parseFloat(d[`dem_${s}_${f}`]) || 0
+                            y: d[`dem_${s}_${f}`]
                         })),
                         backgroundColor: colors.demand
                     }
@@ -1104,7 +1110,7 @@
                         label: 'Ambiguous',
                         data: data.map(d => ({
                             x: d.date,
-                            y: parseFloat(d[`amb_${s}_${f}`]) || 0
+                            y: d[`amb_${s}_${f}`]
                         })),
                         backgroundColor: colors.ambiguous
                     });
@@ -1115,7 +1121,7 @@
                     label: 'Supply-driven',
                     data: data.map(d => ({
                         x: d.date,
-                        y: parseFloat(d[`sup_${s}_${f}`]) || 0
+                        y: d[`sup_${s}_${f}`]
                     })),
                     backgroundColor: colors.supply
                 });
