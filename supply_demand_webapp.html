@@ -30,8 +30,12 @@
     <!-- Inline SVG favicon: SF Fed blue bar-chart mark -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='10' fill='%234A7BA7'/><rect x='14' y='30' width='9' height='22' fill='%2378B4E6'/><rect x='27.5' y='18' width='9' height='34' fill='%23FAEBD2'/><rect x='41' y='24' width='9' height='28' fill='%23FF8C8C'/></svg>">
 
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <script>
+        // Check the current release while the browser downloads the chart libraries.
+        window.supplyFirstCheck = fetch(`data-manifest.json?v=${Date.now()}`, {cache: 'no-store'}).catch(() => null);
+    </script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script data-goatcounter="https://supplydemand.goatcounter.com/count"
             async src="//gc.zgo.at/count.js"></script>
     <link rel="stylesheet" href="https://adamshap.github.io/data-dashboard/assets/dashboard-shell.css">
@@ -365,8 +369,9 @@
         let lastDataCheck = 0;
         let lastLoadedCsvText = '';
 
-        async function readPublishedDataRelease() {
-            const response = await fetch(`data-manifest.json?v=${Date.now()}`, {cache: 'no-store'});
+        let baselineOnly = false;
+        async function readPublishedDataRelease(firstCheck) {
+            const response = await firstCheck || await fetch(`data-manifest.json?v=${Date.now()}`, {cache: 'no-store'});
             if (response.status === 404) return null; // Unpackaged local previews.
             if (!response.ok) throw new Error('Data release check failed.');
             const release = await response.json();
@@ -390,7 +395,7 @@
         }
 
         async function fetchDataText(name, release) {
-            const response = await fetch(dataFileUrl(name, release), {cache: 'no-store'});
+            const response = await fetch(dataFileUrl(name, release), {cache: release ? 'default' : 'no-store'});
             if (!response.ok) throw new Error(`Unable to load ${name}.`);
             return response.text();
         }
@@ -727,37 +732,78 @@
             }
         }
 
-        // Fetch fresh data on page load and when a newer published snapshot appears.
-        async function loadData(force = false) {
+        // Fetch fresh data in two groups on startup, then refresh as a single release.
+        function parseSheet(text) {
+            const rows = parseCSV(text);
+            if (!rows.length || rows.some((row, i) => typeof row.date !== 'string' || !/^\d{4}-\d{2}/.test(row.date) || (i && row.date <= rows[i - 1].date))) throw new Error('Invalid data dates.');
+            if (Object.entries(rows.at(-1)).some(([key, value]) => key !== 'date' && !Number.isFinite(value))) throw new Error('Incomplete latest data.');
+            return rows;
+        }
+
+        function showDataThrough(baseline) {
+            const badge = document.getElementById('dataThroughBadge');
+            const date = new Date(baseline.at(-1).date);
+            badge.textContent = `Data through ${date.toLocaleDateString('en-US', {month: 'long', year: 'numeric', timeZone: 'UTC'})}`;
+            badge.style.display = 'inline-block';
+        }
+
+        function setBaselineOnly(loading) {
+            baselineOnly = loading;
+            const control = document.getElementById('breakdown');
+            control.disabled = loading;
+            if (loading) control.setAttribute('aria-busy', 'true');
+            else control.removeAttribute('aria-busy');
+        }
+
+        // Only the first view can load progressively. Subsequent releases swap atomically.
+        async function loadData(force = false, firstCheck) {
             if (refreshInProgress || sharingChart || (!force && document.visibilityState === 'hidden')) return;
             if (!force && Date.now() - lastDataCheck < 10_000) return;
             refreshInProgress = true;
             lastDataCheck = Date.now();
-            const initial = !allData.Baseline?.length;
+            let initial = !allData.Baseline?.length;
             try {
-                const release = await readPublishedDataRelease();
+                const release = await readPublishedDataRelease(firstCheck);
                 if (release && activeDataRelease && Date.parse(release.published_at) < Date.parse(activeDataRelease.published_at)) { setRefreshWarning(); return; }
-                if (release && activeDataRelease?.version === release.version) { setRefreshWarning(); return; }
+                if (!baselineOnly && release && activeDataRelease?.version === release.version) { setRefreshWarning(); return; }
                 const names = RELEASE_FILES.filter(name => name.endsWith('.csv'));
-                const texts = await Promise.all(names.map(name => fetchDataText(name, release)));
-                const signature = texts.join('\n---FILE---\n');
+                const sheets = names.map(name => {
+                    const [, prefix, kind] = /^(fd_)?supply_demand_(.+)\.csv$/.exec(name);
+                    const key = kind.replace(/(^|_)[a-z]/g, word => word.toUpperCase());
+                    return {name, key: (prefix || '') + key, baseline: ['Baseline', 'Ambiguous', 'Quarterly'].includes(key)};
+                });
+                const candidate = {};
+                const loadSheet = async sheet => {
+                    sheet.text = await fetchDataText(sheet.name, release);
+                    candidate[sheet.key] = parseSheet(sheet.text);
+                };
+                // The small baseline files cover both models, every frequency and
+                // the ambiguous toggle. Defer the much larger breakdowns.
+                if (initial && release && document.getElementById('breakdown').value === 'baseline') {
+                    await Promise.all(sheets.filter(s => s.baseline).map(loadSheet));
+                    if (document.getElementById('breakdown').value === 'baseline') {
+                        allData = {...candidate};
+                        activeDataRelease = release;
+                        setBaselineOnly(true);
+                        showDataThrough(candidate.Baseline);
+                        updateCharts('none');
+                        initial = false;
+                    }
+                }
+                await Promise.all(sheets.filter(s => !candidate[s.key]).map(loadSheet));
+                const signature = sheets.map(s => s.text).join('\n---FILE---\n');
                 if (!initial && signature === lastLoadedCsvText) {
                     activeDataRelease = release;
                     await updateDataStatus(allData.Baseline);
                     setRefreshWarning();
                     return;
                 }
-                const keys = ['Baseline', 'Ambiguous', 'Quarterly', 'Goods_Services', 'Goods_Services_Ambiguous', 'Precision'];
-                const candidate = Object.fromEntries(texts.map((text, i) => [(names[i].startsWith('fd_') ? 'fd_' : '') + keys[i % keys.length], parseCSV(text)]));
-                for (const rows of Object.values(candidate)) {
-                    if (!rows.length || rows.some((row, i) => typeof row.date !== 'string' || !/^\d{4}-\d{2}/.test(row.date) || (i && row.date <= rows[i - 1].date))) throw new Error('Invalid data dates.');
-                    if (Object.entries(rows.at(-1)).some(([key, value]) => key !== 'date' && !Number.isFinite(value))) throw new Error('Incomplete latest data.');
-                }
                 const baseline = candidate.Baseline;
                 if (!initial && baseline.at(-1).date < allData.Baseline.at(-1).date) throw new Error('An older release was returned.');
                 const confirmation = release ? await readPublishedDataRelease() : null;
                 if (release && confirmation?.version !== release.version) throw new Error('The release changed while loading.');
-                if (sharingChart) return;
+                const sameBaseline = baselineOnly && activeDataRelease?.version === release?.version;
+                if (sharingChart && !sameBaseline) return;
 
                 const frequency = document.querySelector('input[name="frequency"]:checked').value;
                 const breakdown = document.getElementById('breakdown').value;
@@ -766,16 +812,16 @@
                 const endInput = document.getElementById('endDateInput');
                 const wasAtLatest = initial || endInput.value >= (previousSheet.at(-1)?.date.slice(0, 7) || '');
                 const preset = activeDatePreset();
+                if (baselineOnly) setBaselineOnly(false);
                 allData = candidate;
                 activeDataRelease = release;
                 lastLoadedCsvText = signature;
-                if (!initial && wasAtLatest) endInput.value = baseline.at(-1).date.slice(0, 7);
-                const badge = document.getElementById('dataThroughBadge');
-                const date = new Date(baseline.at(-1).date);
-                badge.textContent = `Data through ${date.toLocaleDateString('en-US', {month: 'long', year: 'numeric', timeZone: 'UTC'})}`;
-                badge.style.display = 'inline-block';
-                updateCharts('none');
-                if (preset !== null && wasAtLatest) setDateRange(preset);
+                if (!initial && !sameBaseline && wasAtLatest) endInput.value = baseline.at(-1).date.slice(0, 7);
+                if (!sameBaseline) {
+                    showDataThrough(baseline);
+                    updateCharts('none');
+                    if (preset !== null && wasAtLatest) setDateRange(preset);
+                }
                 await updateDataStatus(baseline);
                 setRefreshWarning();
             } catch (error) {
@@ -786,8 +832,11 @@
                 } else setRefreshWarning('Could not check for updates. Retrying automatically.');
             } finally { refreshInProgress = false; }
         }
-        loadData(true);
-        startDataRefresh(() => loadData());
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData(true, window.supplyFirstCheck);
+            delete window.supplyFirstCheck;
+            startDataRefresh(() => loadData());
+        }, {once: true});
 
         // Initialize quarterly availability and precision filters on load
         updateQuarterlyAvailability();
@@ -996,6 +1045,8 @@
                 mainChart.update(updateMode);
             } else {
                 mainChart = createChart('mainChart', mainConfig);
+                // Keep transitions for later changes without animating the first bars from zero.
+                mainChart.options.animation = { duration: 400 };
                 const loading = document.getElementById('chartLoading');
                 if (loading) loading.classList.add('hidden');
             }
@@ -1185,7 +1236,7 @@
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    animation: { duration: 400 },
+                    animation: false,
                     elements: {
                         bar: {
                             borderWidth: 1

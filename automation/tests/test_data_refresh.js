@@ -4,16 +4,17 @@ const ismi = fs.existsSync(path.join(root, 'ism_webapp.html'));
 const html = fs.readFileSync(path.join(root, ismi ? 'ism_webapp.html' : 'supply_demand_webapp.html'), 'utf8');
 const commonStart = html.indexOf('        // Every deployment publishes');
 const commonEnd = html.indexOf(ismi ? '        // Mobile controls toggle' : '        // Render from the selected data', commonStart);
-const loadStart = html.indexOf('        async function loadData(');
-const loadEnd = html.indexOf(ismi ? '        async function updateDataStatus()' : '        loadData(true);', loadStart);
+const loadStart = html.indexOf(ismi ? '        async function loadData(' : '        function parseSheet(');
+const loadEnd = html.indexOf(ismi ? '        async function updateDataStatus()' : "        document.addEventListener('DOMContentLoaded'", loadStart);
 const common = html.slice(commonStart, commonEnd), loader = html.slice(loadStart, loadEnd);
 const files = vm.runInNewContext(/const RELEASE_FILES = (.*);/.exec(common)[1]);
 const dates = Array.from({length: 81}, (_, i) => new Date(Date.UTC(2020, i, 1)).toISOString().slice(0, 7));
 const csv = (count, revision = 0) => 'date,value\n' + dates.slice(0, count).map((date, i) => `${ismi ? date : date + '-01T12:00:00Z'},${i + revision}`).join('\n');
 let version = 'a'.repeat(64), count = 80, revision = 0, fail = false, badManifest = false, calls = [], activePreset = '5Y';
+let failBreakdowns = false;
 const elements = new Map();
 function element(id) {
-    if (!elements.has(id)) elements.set(id, {value: '', hidden: true, textContent: '', style: {}, max: 0, remove() {}, setAttribute() {}});
+    if (!elements.has(id)) elements.set(id, {value: '', hidden: true, textContent: '', style: {}, max: 0, remove() {}, setAttribute() {}, removeAttribute() {}});
     return elements.get(id);
 }
 const docEvents = {}, winEvents = {}, timers = [];
@@ -37,7 +38,7 @@ const context = vm.createContext({
     fetch: async url => {
         calls.push(url);
         if (url.startsWith('data-manifest.json')) return {ok: true, status: 200, json: async () => ({version, published_at: new Date(Date.UTC(2026,0,1,0,0,version.charCodeAt(0))).toISOString(), files: Object.fromEntries(files.map(name => [name, badManifest ? 'invalid-path' : `data/${version}/${name}`]))})};
-        if (fail) return {ok: false, status: 503};
+        if (fail || (failBreakdowns && url.endsWith('_precision.csv'))) return {ok: false, status: 503};
         assert.ok(url.startsWith(`data/${version}/`), 'CSV must use the immutable release path');
         return {ok: true, status: 200, text: async () => csv(count, revision + (url.includes('/fd_') ? 1000 : 0))};
     }
@@ -63,7 +64,21 @@ function setDateRange(years) {
 ` + loader, context);
 const state = () => vm.runInContext(`({version:activeDataRelease?.version, length:${ismi ? 'allData.length' : '(allData.Baseline || []).length'}, last:Number(${ismi ? 'allData.at(-1)?.value' : 'allData.Baseline?.at(-1)?.value'}), start:timeseriesStartIdx,end:timeseriesEndIdx})`, context);
 (async () => {
+    if (!ismi) {
+        failBreakdowns = true;
+        await vm.runInContext('loadData(true)', context);
+        assert.equal(state().length, 80, 'The first chart does not depend on the large breakdown files');
+        assert.equal(context.chartUpdates, 1);
+        assert.equal(element('breakdown').disabled, true);
+        assert.equal(vm.runInContext('allData.fd_Quarterly.length', context), 80);
+        assert.equal(vm.runInContext('allData.Precision', context), undefined);
+        failBreakdowns = false;
+    }
     await vm.runInContext('loadData(true)', context);
+    if (!ismi) {
+        assert.equal(element('breakdown').disabled, false, 'The same release is retried after a partial load');
+        assert.equal(context.chartUpdates, 1, 'Completing the initial release does not reset the active chart');
+    }
     assert.equal(state().length, 80, 'Initial release loads');
     assert.equal(state().version, version);
     if (!ismi) {
