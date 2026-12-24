@@ -833,6 +833,13 @@
             } finally { refreshInProgress = false; }
         }
         document.addEventListener('DOMContentLoaded', () => {
+            // Keep the dashboard source link's basket and rate on the first draw.
+            const source = new URLSearchParams(location.search);
+            for (const name of ['series', 'frequency']) {
+                const choice = Array.from(document.getElementsByName(name)).find(el => el.value === source.get(name));
+                if (choice && !choice.disabled) choice.checked = true;
+            }
+            updateQuarterlyAvailability();
             loadData(true, window.supplyFirstCheck);
             delete window.supplyFirstCheck;
             startDataRefresh(() => loadData());
@@ -1061,6 +1068,18 @@
         // A precision group needs every contribution to report a total.
         function sumContributions(...values) {
             return values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) : null;
+        }
+
+        function contributionFooter(items) {
+            if (!items.length) return '';
+            const { chart, dataIndex } = items[0];
+            const all = chart.data.datasets;
+            const visible = all.filter((_, i) => chart.isDatasetVisible(i));
+            // Chart.js omits null segments from items. Never present an incomplete sum as a total.
+            const value = sumContributions(...visible.map(ds => ds.data[dataIndex]?.y));
+            if (value === null || !visible.length) return '';
+            const label = visible.length === all.length ? 'Total contribution' : 'Visible subtotal';
+            return label + ': ' + value.toFixed(2).replace(/^-0\.00$/, '0.00') + ' pp';
         }
 
         function getChartConfigWithData(series, frequency, breakdown, showAmbiguous, data, precisionFilter = 'all') {
@@ -1302,7 +1321,10 @@
                         },
                         tooltip: {
                             mode: 'index',
+                            intersect: false,
+                            footerMarginTop: 8,
                             callbacks: {
+                                footer: contributionFooter,
                                 title: function(context) {
                                     // Format from UTC to avoid off-by-one month shift in negative-UTC timezones
                                     const date = new Date(context[0].parsed.x);
