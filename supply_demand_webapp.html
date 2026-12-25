@@ -591,6 +591,10 @@
             }
         }
 
+        // Controls show the current sheet's dates. Keep the requested months separately
+        // so a quarter-start timestamp cannot overwrite either boundary. Null follows latest.
+        const dateSelection = { start: '2019-01', end: null };
+
         function setDateRange(years) {
             // Cancel any pending slider-debounced update so it can't fire after us
             // and wipe the .active state we're about to set.
@@ -602,7 +606,6 @@
             if (!data.length) return;
 
             const total = data.length;
-            const endIdx = total - 1;
             let startIdx;
             if (years === 'all') {
                 startIdx = 0;
@@ -610,16 +613,8 @@
                 const periodsPerYear = frequency === 'quarterly' ? 4 : 12;
                 startIdx = Math.max(0, total - years * periodsPerYear);
             }
-            const startSliderEl = document.getElementById('startDateSlider');
-            const endSliderEl = document.getElementById('endDateSlider');
-            const startInputEl = document.getElementById('startDateInput');
-            const endInputEl = document.getElementById('endDateInput');
-            startSliderEl.max = endIdx;
-            endSliderEl.max = endIdx;
-            startSliderEl.value = startIdx;
-            endSliderEl.value = endIdx;
-            startInputEl.value = indexToMonthStr(startIdx, data);
-            endInputEl.value = indexToMonthStr(endIdx, data);
+            dateSelection.start = indexToMonthStr(startIdx, data);
+            dateSelection.end = null;
 
             // Flash + persistent active state on the matching chip(s). Sidebar and mobile
             // rows share the same onclick, so we identify them by attribute value.
@@ -809,22 +804,15 @@
                 const sameBaseline = baselineOnly && activeDataRelease?.version === release?.version;
                 if (sharingChart && !sameBaseline) return;
 
-                const frequency = document.querySelector('input[name="frequency"]:checked').value;
-                const breakdown = document.getElementById('breakdown').value;
-                const ambiguous = document.getElementById('showAmbiguous').checked;
-                const previousSheet = getSheetData(frequency, breakdown, ambiguous);
-                const endInput = document.getElementById('endDateInput');
-                const wasAtLatest = initial || endInput.value >= (previousSheet.at(-1)?.date.slice(0, 7) || '');
                 const preset = activeDatePreset();
                 if (baselineOnly) setBaselineOnly(false);
                 allData = candidate;
                 activeDataRelease = release;
                 lastLoadedCsvText = signature;
-                if (!initial && !sameBaseline && wasAtLatest) endInput.value = baseline.at(-1).date.slice(0, 7);
                 if (!sameBaseline) {
                     showDataThrough(baseline);
-                    updateCharts('none');
-                    if (preset !== null && wasAtLatest) setDateRange(preset);
+                    if (preset !== null) setDateRange(preset);
+                    else updateCharts('none');
                 }
                 await updateDataStatus(baseline);
                 setRefreshWarning();
@@ -892,8 +880,14 @@
         const endSliderEl = document.getElementById('endDateSlider');
         const startInputEl = document.getElementById('startDateInput');
         const endInputEl = document.getElementById('endDateInput');
-        // When the slider moves, push its index into the month input so updateCharts()
-        // (which treats month inputs as the source of truth) picks up the new value.
+        function selectBoundary(input) {
+            if (!input.value) return;
+            const month = input.value < input.min ? input.min : input.value > input.max ? input.max : input.value;
+            if (input === startInputEl) dateSelection.start = month;
+            else dateSelection.end = month === input.max ? null : month;
+            if (dateSelection.end && dateSelection.start > dateSelection.end) dateSelection.start = dateSelection.end;
+        }
+
         function syncFromSlider(which) {
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
@@ -906,13 +900,15 @@
             if (which === 'end' && eIdx < sIdx) eIdx = sIdx;
             startSliderEl.value = sIdx;
             endSliderEl.value = eIdx;
-            startInputEl.value = indexToMonthStr(sIdx, data);
-            endInputEl.value = indexToMonthStr(eIdx, data);
+            const input = which === 'start' ? startInputEl : endInputEl;
+            input.value = indexToMonthStr(which === 'start' ? sIdx : eIdx, data);
+            selectBoundary(input);
         }
         startSliderEl.addEventListener('input', function() { syncFromSlider('start'); debouncedUpdateCharts(); });
         endSliderEl.addEventListener('input', function() { syncFromSlider('end'); debouncedUpdateCharts(); });
         // Typing a month manually clears any active preset and snaps (no tween since point count changes).
         function onManualDateChange() {
+            selectBoundary(this);
             document.querySelectorAll('.preset-chips button.active').forEach(b => b.classList.remove('active'));
             updateCharts('none');
         }
@@ -978,25 +974,10 @@
             return d ? d.substring(0, 7) : '';
         }
 
-        // Snap a "YYYY-MM" input to the nearest available data index. Nearest (not floor)
-        // matters for quarterly: typing "2020-02" should land on Q1 (Jan) not fall through.
+        // Dates are sorted period starts. March still belongs to Q1, not April's Q2.
         function monthStrToIndex(monthStr, data) {
-            if (!data.length) return 0;
-            const targetMs = Date.parse(monthStr + '-01T12:00:00Z');
-            if (isNaN(targetMs)) return 0;
-            let bestIdx = 0;
-            let bestDiff = Infinity;
-            for (let i = 0; i < data.length; i++) {
-                const msDiff = Math.abs(Date.parse(data[i].date) - targetMs);
-                if (msDiff < bestDiff) {
-                    bestDiff = msDiff;
-                    bestIdx = i;
-                }
-            }
-            return bestIdx;
+            return Math.max(0, data.findLastIndex(row => row.date.slice(0, 7) <= monthStr));
         }
-
-        let dateRangeInitialized = false;
 
         // updateMode: undefined = animate (smooth tween for series/frequency/breakdown changes);
         // 'none' = snap (used for slider drags and date-range chips, where the point count
@@ -1020,25 +1001,8 @@
             startSliderEl.max = maxIdx;
             endSliderEl.max = maxIdx;
 
-            let startIdx, endIdx;
-            if (!dateRangeInitialized) {
-                // Default to a "since 2019" view (roughly the old default), snapped
-                // to whatever index is closest in the current sheet.
-                startIdx = monthStrToIndex('2019-01', fullData);
-                endIdx = maxIdx;
-                dateRangeInitialized = true;
-            } else {
-                // Month inputs are the source of truth so date selection survives
-                // sheet swaps (monthly ↔ quarterly have different lengths).
-                const startMonth = startInputEl.value;
-                const endMonth = endInputEl.value;
-                startIdx = startMonth ? monthStrToIndex(startMonth, fullData) : (parseInt(startSliderEl.value) || 0);
-                endIdx = endMonth ? monthStrToIndex(endMonth, fullData) : parseInt(endSliderEl.value);
-                if (isNaN(endIdx)) endIdx = maxIdx;
-            }
-            startIdx = Math.max(0, Math.min(startIdx, maxIdx));
-            endIdx = Math.max(0, Math.min(endIdx, maxIdx));
-            if (startIdx > endIdx) startIdx = endIdx;
+            const endIdx = dateSelection.end === null ? maxIdx : monthStrToIndex(dateSelection.end, fullData);
+            const startIdx = Math.min(monthStrToIndex(dateSelection.start, fullData), endIdx);
 
             // Sync every control to the resolved indices
             startSliderEl.value = startIdx;

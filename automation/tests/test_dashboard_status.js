@@ -13,6 +13,58 @@ assert.equal(total([.004,.004,0]), 'Total contribution: 0.01 pp');
 assert.equal(total([-.123,null,.33]), '');
 assert.equal(total([0,-.002]), 'Total contribution: 0.00 pp');
 assert.equal(total([1,.7,-.2],1), 'Visible subtotal: 0.80 pp');
+function checkFrequencyChanges() {
+ const months=Array.from({length:95},(_,i)=>({date:new Date(Date.UTC(2019,i,1)).toISOString()}));
+ const quarters=months.filter((_,i)=>i%3===0);
+ const inputs={};
+ const element=id=>inputs[id]??={addEventListener(type,fn){this[type]=fn;}};
+ let frequency,plotted;
+ const context=vm.createContext({
+  document:{getElementById:element,querySelector:s=>({value:s.includes('frequency')?frequency:'core'}),querySelectorAll:()=>[]},
+  getSheetData:f=>f==='quarterly'?quarters:months,
+  getChartConfigWithData:(_s,_f,_b,_a,rows)=>{plotted=rows;return {datasets:[]};},
+  mainChart:{data:{},update(){}},applyDatasetStyling(){},clearTimeout(){},setTimeout(){}
+ });
+ const section=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to,html.indexOf(from)));
+ vm.runInContext(section('const dateSelection =','function setDateRange(')+
+  section('let sliderDebounceTimer','// Precision filter listeners')+
+  section('function indexToMonthStr','function sumContributions'),context);
+ function view(f) {
+  frequency=f;
+  context.updateCharts();
+  return [inputs.startDateInput.value,inputs.endDateInput.value,plotted.length];
+ }
+ function edit(field,value) {
+  const input=inputs[field+'DateInput'];
+  input.value=value;
+  input.change();
+ }
+ const latest=['2019-01','2026-11',95];
+ assert.deepEqual(view('monthly'),latest);
+ assert.deepEqual(view('quarterly'),['2019-01','2026-10',32]);
+ assert.deepEqual(view('monthly'),latest);
+ edit('start','2025-03');
+ edit('end','2026-10');
+ view('quarterly');
+ assert.deepEqual(view('yearly'),['2025-03','2026-10',20],'October was explicitly selected');
+ edit('end','2026-09');
+ assert.deepEqual(view('quarterly'),['2025-01','2026-07',7]);
+ assert.deepEqual(view('monthly'),['2025-03','2026-09',19]);
+ view('quarterly');
+ inputs.endDateSlider.value=inputs.endDateSlider.max;
+ inputs.endDateSlider.input();
+ assert.deepEqual(view('monthly'),['2025-03','2026-11',21],'Only the end moved to latest');
+ months.push({date:'2026-12-01'});
+ assert.deepEqual(view('yearly'),['2025-03','2026-12',22]);
+ edit('end','2026-08');
+ view('quarterly');
+ inputs.startDateSlider.value=28;
+ inputs.startDateSlider.input();
+ assert.deepEqual(view('monthly'),['2026-01','2026-08',8],'Moving the start preserves the exact end');
+ edit('start','2026-08');
+ view('quarterly');
+ assert.deepEqual(view('yearly'),['2026-08','2026-08',1]);
+}
 async function checkChartExports() {
  const controls={series:'core',frequency:'quarterly',breakdown:'baseline',mainPrecisionFilter:'all'};
  const series=(label,values)=>({label,data:values.map((y,i)=>({x:['2026-07','2026-10'][i]+'-01T12:00:00Z',y}))});
@@ -47,6 +99,7 @@ async function check(metadata) {
  });return element;
 }
 (async()=>{
+ checkFrequencyChanges();
  await checkChartExports();
  let e=await check({data_through:'2026-10',bea_release_date:'2026-11-25'});
  assert.equal(e.textContent,'Last updated November 25, 2026');assert.equal(e.dateTime,'2026-11-25');assert.equal(e.hidden,false);
