@@ -1030,6 +1030,13 @@
 
             if (mainChart) {
                 applyDatasetStyling(mainConfig.datasets);
+                // Chart.js ties legend visibility to dataset objects. A range
+                // redraw replaces them, including when a download forces it.
+                const previous = mainChart.data.datasets;
+                mainConfig.datasets.forEach(dataset => {
+                    const index = previous.findIndex(item => item.label === dataset.label);
+                    if (index >= 0) dataset.hidden = !mainChart.isDatasetVisible(index);
+                });
                 mainChart.data.datasets = mainConfig.datasets;
                 mainChart.update(updateMode);
             } else {

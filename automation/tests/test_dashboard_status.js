@@ -22,8 +22,8 @@ function checkFrequencyChanges() {
  const context=vm.createContext({
   document:{getElementById:element,querySelector:s=>({value:s.includes('frequency')?frequency:'core'}),querySelectorAll:()=>[]},
   getSheetData:f=>f==='quarterly'?quarters:months,
-  getChartConfigWithData:(_s,_f,_b,_a,rows)=>{plotted=rows;return {datasets:[]};},
-  mainChart:{data:{},update(){}},applyDatasetStyling(){},
+  getChartConfigWithData:(_s,_f,_b,_a,rows)=>{plotted=rows;return {datasets:[{label:'Demand'},{label:'Supply'}]};},
+  mainChart:{data:{datasets:[]},isDatasetVisible(i){return !this.data.datasets[i].hidden;},update(){}},applyDatasetStyling(){},
   clearTimeout(id){if(id===pending) pending=null;},setTimeout(fn){return pending=fn;}
  });
  const section=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to,html.indexOf(from)));
@@ -66,6 +66,15 @@ function checkFrequencyChanges() {
  edit('start','2026-08');
  view('quarterly');
  assert.deepEqual(view('yearly'),['2026-08','2026-08',1]);
+ context.mainChart.data.datasets[0].hidden=true;
+ inputs.endDateSlider.value=inputs.endDateSlider.max;
+ inputs.endDateSlider.input();
+ context.flushPendingRange();
+ assert.equal(context.mainChart.isDatasetVisible(0),false,'A slider flush must not reintroduce hidden data in exports');
+ assert.equal(context.mainChart.isDatasetVisible(1),true);
+ context.mainChart.data.datasets[0].label='Different measure';
+ view('monthly');
+ assert.equal(context.mainChart.isDatasetVisible(0),true,'New data must not inherit visibility by position');
 }
 async function checkChartExports() {
  const controls={series:'core',frequency:'quarterly',breakdown:'baseline',mainPrecisionFilter:'all'};
