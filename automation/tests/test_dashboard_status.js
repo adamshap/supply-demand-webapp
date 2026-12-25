@@ -18,12 +18,13 @@ function checkFrequencyChanges() {
  const quarters=months.filter((_,i)=>i%3===0);
  const inputs={};
  const element=id=>inputs[id]??={addEventListener(type,fn){this[type]=fn;}};
- let frequency,plotted;
+ let frequency,plotted,pending;
  const context=vm.createContext({
   document:{getElementById:element,querySelector:s=>({value:s.includes('frequency')?frequency:'core'}),querySelectorAll:()=>[]},
   getSheetData:f=>f==='quarterly'?quarters:months,
   getChartConfigWithData:(_s,_f,_b,_a,rows)=>{plotted=rows;return {datasets:[]};},
-  mainChart:{data:{},update(){}},applyDatasetStyling(){},clearTimeout(){},setTimeout(){}
+  mainChart:{data:{},update(){}},applyDatasetStyling(){},
+  clearTimeout(id){if(id===pending) pending=null;},setTimeout(fn){return pending=fn;}
  });
  const section=(from,to)=>html.slice(html.indexOf(from),html.indexOf(to,html.indexOf(from)));
  vm.runInContext(section('const dateSelection =','function setDateRange(')+
@@ -54,6 +55,7 @@ function checkFrequencyChanges() {
  inputs.endDateSlider.value=inputs.endDateSlider.max;
  inputs.endDateSlider.input();
  assert.deepEqual(view('monthly'),['2025-03','2026-11',21],'Only the end moved to latest');
+ assert.equal(pending,null,'A frequency change consumes the pending slider update');
  months.push({date:'2026-12-01'});
  assert.deepEqual(view('yearly'),['2025-03','2026-12',22]);
  edit('end','2026-08');
@@ -77,7 +79,8 @@ async function checkChartExports() {
  },window:{URL:{createObjectURL:b=>{blob=b;return 'blob:test';},revokeObjectURL(){}}}});
  const helpers=html.slice(html.indexOf('const MONTH_NAMES'),html.indexOf('function applyDatasetStyling'));
  const download=html.match(/function downloadViewCSV\(\) \{[\s\S]*?\n        \}/)[0];
- vm.runInContext(helpers+download,context);
+ const slider=html.slice(html.indexOf('let sliderDebounceTimer'),html.indexOf('const startSliderEl'));
+ vm.runInContext(helpers+slider+download,context);
  context.downloadViewCSV();
  assert.equal(await blob.text(),'date,Demand-driven,Supply-driven\n2026q3,1,0\n2026q4,2,0.49\n');
  assert.match(link.download,/2026q3_to_2026q4\.csv$/);
@@ -91,6 +94,19 @@ async function checkChartExports() {
  assert.equal(await blob.text(),'date,Ambiguous,Supply-driven\n2026-07,,0\n2026-10,1.36,0.94\n');
  assert.equal(context.periodLabel(Date.parse(datasets[0].data[1].x)),'Oct 2026');
  assert.equal(context.exportCoverage('2026-10','2026-11'),'Data through 2026-10');
+
+ // Export in the same turn as a slider change, before the delayed redraw.
+ context.document.querySelectorAll=()=>[];
+ context.clearTimeout=()=>{};
+ context.setTimeout=()=>1;
+ context.updateCharts=mode=>{
+  assert.equal(mode,'none');
+  datasets.forEach(ds=>ds.data.shift());
+ };
+ context.debouncedUpdateCharts();
+ context.downloadViewCSV();
+ assert.equal(await blob.text(),'date,Ambiguous,Supply-driven\n2026-10,1.36,0.94\n');
+ assert.match(link.download,/2026-10_to_2026-10\.csv$/);
 }
 async function check(metadata) {
  const element={hidden:true,textContent:''};

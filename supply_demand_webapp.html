@@ -474,7 +474,7 @@
             }
             let exportChart;
             try {
-
+            flushPendingRange();
             exportChart = renderExportChart(mainChart);
             const sourceCanvas = exportChart.canvas;
             const scale = 2;
@@ -596,9 +596,6 @@
         const dateSelection = { start: '2019-01', end: null };
 
         function setDateRange(years) {
-            // Cancel any pending slider-debounced update so it can't fire after us
-            // and wipe the .active state we're about to set.
-            clearTimeout(sliderDebounceTimer);
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
             const showAmbiguous = document.getElementById('showAmbiguous').checked;
@@ -869,6 +866,9 @@
         document.getElementById('showAmbiguous').addEventListener('change', updateCharts);
 
         let sliderDebounceTimer = null;
+        function flushPendingRange() {
+            if (sliderDebounceTimer !== null) updateCharts('none');
+        }
         function debouncedUpdateCharts() {
             clearTimeout(sliderDebounceTimer);
             // Slider drag → point count changes → snap instead of tween.
@@ -983,6 +983,12 @@
         // 'none' = snap (used for slider drags and date-range chips, where the point count
         // changes and tweening between mismatched arrays stutters).
         function updateCharts(updateMode) {
+            // Any redraw also applies the latest slider selection, including a change of view.
+            if (sliderDebounceTimer !== null) {
+                clearTimeout(sliderDebounceTimer);
+                sliderDebounceTimer = null;
+                updateMode = 'none';
+            }
             const series = document.querySelector('input[name="series"]:checked').value;
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
@@ -1358,6 +1364,7 @@
         }
 
         function downloadViewCSV() {
+            flushPendingRange();
             const series = document.querySelector('input[name="series"]:checked').value;
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
