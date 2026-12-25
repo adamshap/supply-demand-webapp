@@ -21,6 +21,21 @@ def classification(score, cutoff):
 
 
 class PrecisionTests(unittest.TestCase):
+    def test_constant_quantity_lags_cannot_flip_a_quarterly_price_shock(self):
+        fixture = Path(__file__).parent / 'fixtures'
+        panel = pd.read_csv(fixture / 'bea_2026_10.csv.gz', index_col='time_month')
+        q = panel.groupby(panel.index // 3).mean().loc[:38]
+        current = np.column_stack([np.log(q.drgim_quant), np.log(q.drgim).astype('float32')])
+        y = current[4:]
+        lags = np.column_stack([current[4-i:-i, j] for j in (0, 1) for i in range(1, 5)])
+        self.assertTrue((np.ptp(lags[:, :4], axis=0) == 0).all())
+        expected, _ = standardized_residuals(lags[:, 4:], y)
+        self.assertLess(expected[1], 0)
+        for value in (np.log(.001), np.nextafter(np.log(.001), 0), -7.0):
+            lags[:, :4] = value
+            score, _ = standardized_residuals(lags, y)
+            np.testing.assert_allclose(score, expected, atol=1e-10, rtol=0)
+
     def test_exact_fit_is_zero_and_rebasing_preserves_the_projection(self):
         n = 40
         x = np.column_stack([np.linspace(-1, 1, n), np.r_[np.zeros(n - 1), 1.]])

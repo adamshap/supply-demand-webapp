@@ -25,6 +25,12 @@ def unit_leverage_rows(x: np.ndarray) -> np.ndarray:
 
 def standardized_residuals(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Same OLS and score convention as Stata, with exact-fit residuals zeroed."""
+    # An intercept already spans every constant lag. Subtracting its floating
+    # mean can leave a column one ulp from zero, changing the numerical rank
+    # and even the sign of a small shock across LAPACK implementations.
+    varying = np.ptp(x, axis=0) > 0
+    if not varying.all():
+        x = x[:, varying]
     xc, yc = x - x.mean(axis=0), y - y.mean(axis=0)
     beta = np.linalg.lstsq(xc, yc, rcond=None)[0]
     errors = (yc - xc @ beta).astype('float32').astype(float)
