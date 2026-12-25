@@ -13,6 +13,33 @@ assert.equal(total([.004,.004,0]), 'Total contribution: 0.01 pp');
 assert.equal(total([-.123,null,.33]), '');
 assert.equal(total([0,-.002]), 'Total contribution: 0.00 pp');
 assert.equal(total([1,.7,-.2],1), 'Visible subtotal: 0.80 pp');
+async function checkChartExports() {
+ const controls={series:'core',frequency:'quarterly',breakdown:'baseline',mainPrecisionFilter:'all'};
+ const series=(label,values)=>({label,data:values.map((y,i)=>({x:['2026-07','2026-10'][i]+'-01T12:00:00Z',y}))});
+ const datasets=[series('Demand-driven',[1,2]),series('Supply-driven',[0,.49])];
+ const mainChart={data:{datasets},isDatasetVisible:()=>true};
+ let blob,link;
+ const context=vm.createContext({mainChart,Blob,modelPrefix:()=>'',document:{
+  querySelector:s=>({value:controls[s.match(/name="(\w+)"/)[1]]}),
+  getElementById:id=>({value:controls[id]}),createElement:()=>link={click(){}}
+ },window:{URL:{createObjectURL:b=>{blob=b;return 'blob:test';},revokeObjectURL(){}}}});
+ const helpers=html.slice(html.indexOf('const MONTH_NAMES'),html.indexOf('function applyDatasetStyling'));
+ const download=html.match(/function downloadViewCSV\(\) \{[\s\S]*?\n        \}/)[0];
+ vm.runInContext(helpers+download,context);
+ context.downloadViewCSV();
+ assert.equal(await blob.text(),'date,Demand-driven,Supply-driven\n2026q3,1,0\n2026q4,2,0.49\n');
+ assert.match(link.download,/2026q3_to_2026q4\.csv$/);
+ assert.equal(context.periodLabel(Date.parse(datasets[0].data[1].x)),'Q4 2026');
+ assert.match(context.exportCoverage('2026q4','2026-11'),/Q4 2026.*Data through November 2026/);
+ assert.match(context.exportCoverage('2026q3','2026-11'),/Q3 2026.*Data through September 2026/);
+ controls.frequency='yearly';
+ datasets.splice(1,1,series('Ambiguous',[null,1.36]),series('Supply-driven',[0,.94]));
+ mainChart.isDatasetVisible=i=>i!==0;
+ context.downloadViewCSV();
+ assert.equal(await blob.text(),'date,Ambiguous,Supply-driven\n2026-07,,0\n2026-10,1.36,0.94\n');
+ assert.equal(context.periodLabel(Date.parse(datasets[0].data[1].x)),'Oct 2026');
+ assert.equal(context.exportCoverage('2026-10','2026-11'),'Data through 2026-10');
+}
 async function check(metadata) {
  const element={hidden:true,textContent:''};
  await vm.runInNewContext(`(async()=>{${match[0]};await updateDataStatus([{date:'2026-10-01T12:00:00Z'}]);})()`,{
@@ -20,6 +47,7 @@ async function check(metadata) {
  });return element;
 }
 (async()=>{
+ await checkChartExports();
  let e=await check({data_through:'2026-10',bea_release_date:'2026-11-25'});
  assert.equal(e.textContent,'Last updated November 25, 2026');assert.equal(e.dateTime,'2026-11-25');assert.equal(e.hidden,false);
  e=await check({data_through:'2026-11',bea_release_date:'2026-12-23'});assert.equal(e.hidden,true);

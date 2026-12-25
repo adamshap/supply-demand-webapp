@@ -481,8 +481,11 @@
             const model = document.getElementById('modelSpec').selectedOptions[0].label;
             const title = `${document.getElementById('chartTitle').textContent} · ${model}`;
 
-            const startDate = document.getElementById('startDateInput').value;
-            const endDate = document.getElementById('endDateInput').value;
+            const frequency = document.querySelector('input[name="frequency"]:checked').value;
+            const points = mainChart.data.datasets[0].data;
+            const startDate = periodKey(points[0].x, frequency);
+            const endDate = periodKey(points.at(-1).x, frequency);
+            const coverage = exportCoverage(endDate, allData[modelPrefix() + 'Baseline'].at(-1).date.slice(0, 7));
 
             const w = sourceCanvas.width / scale;
             const h = sourceCanvas.height / scale;
@@ -490,8 +493,8 @@
             // Build composite canvas: title + chart + footer
             const titleHeight = 72;
             const footerLines = w < 700
-                ? ['Shapiro (2026), JMCB', 'Federal Reserve Bank of San Francisco', `Data through ${endDate}`]
-                : [`Shapiro (2026), JMCB  •  Federal Reserve Bank of San Francisco  •  Data through ${endDate}`];
+                ? ['Shapiro (2026), JMCB', 'Federal Reserve Bank of San Francisco', coverage]
+                : [`Shapiro (2026), JMCB  •  Federal Reserve Bank of San Francisco  •  ${coverage}`];
             const footerFontSize = 18;
             const footerLineHeight = Math.round(footerFontSize * 1.5);
             const footerHeight = footerLines.length * footerLineHeight + 20;
@@ -1244,6 +1247,31 @@
 
         const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
+        // Keep quarter-start timestamps on the time scale, but identify the whole period in exports.
+        function periodKey(iso, frequency) {
+            if (frequency !== 'quarterly') return iso.slice(0, 7);
+            return `${iso.slice(0, 4)}q${Math.ceil(Number(iso.slice(5, 7)) / 3)}`;
+        }
+
+        function periodLabel(timestamp) {
+            const date = new Date(timestamp);
+            const quarterly = document.querySelector('input[name="frequency"]:checked').value === 'quarterly';
+            const month = date.getUTCMonth();
+            const period = quarterly ? `Q${Math.floor(month / 3) + 1}` : MONTH_NAMES[month];
+            return `${period} ${date.getUTCFullYear()}`;
+        }
+
+        function exportCoverage(endDate, latestMonth) {
+            if (!endDate.includes('q')) return `Data through ${endDate}`;
+            const [year, quarter] = endDate.split('q');
+            const quarterEnd = `${year}-${String(quarter * 3).padStart(2, '0')}`;
+            const through = latestMonth < quarterEnd ? latestMonth : quarterEnd;
+            const month = new Date(through + '-01T12:00:00Z').toLocaleDateString('en-US', {
+                month: 'long', year: 'numeric', timeZone: 'UTC'
+            });
+            return `Q${quarter} ${year}  •  Data through ${month}`;
+        }
+
         function applyDatasetStyling(datasets) {
             datasets.forEach(dataset => {
                 dataset.borderColor = dataset.backgroundColor;
@@ -1286,7 +1314,7 @@
                                 const ticks = scale.ticks;
                                 if (ticks.length > limit) scale.ticks = Array.from({length: limit}, (_, i) => ticks[Math.round(i * (ticks.length - 1) / (limit - 1))]);
                             },
-                            ticks: { source: 'data', autoSkip: false, maxRotation: 0, font: { size: 11 } },
+                            ticks: { source: 'data', callback: periodLabel, autoSkip: false, maxRotation: 0, font: { size: 11 } },
                             grid: {
                                 display: false
                             }
@@ -1335,9 +1363,7 @@
                             callbacks: {
                                 footer: contributionFooter,
                                 title: function(context) {
-                                    // Format from UTC to avoid off-by-one month shift in negative-UTC timezones
-                                    const date = new Date(context[0].parsed.x);
-                                    return `${MONTH_NAMES[date.getUTCMonth()]} ${date.getUTCFullYear()}`;
+                                    return periodLabel(context[0].parsed.x);
                                 },
                                 label: function(context) {
                                     let label = context.dataset.label || '';
@@ -1371,44 +1397,18 @@
             const series = document.querySelector('input[name="series"]:checked').value;
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
-            const showAmbiguous = document.getElementById('showAmbiguous').checked;
             const precisionFilter = document.querySelector('input[name="mainPrecisionFilter"]:checked')?.value || 'all';
 
-            const fullData = getSheetData(frequency, breakdown, showAmbiguous);
-            if (!fullData.length) {
-                alert('No data available to download');
+            const visible = mainChart?.data.datasets.filter((_, i) => mainChart.isDatasetVisible(i));
+            if (!visible?.[0]?.data.length) {
+                alert('No visible data available to download');
                 return;
             }
 
-            const maxIdx = fullData.length - 1;
-            const startMonth = document.getElementById('startDateInput').value;
-            const endMonth = document.getElementById('endDateInput').value;
-            let startIdx = startMonth ? monthStrToIndex(startMonth, fullData) : parseInt(document.getElementById('startDateSlider').value) || 0;
-            let endIdx = endMonth ? monthStrToIndex(endMonth, fullData) : parseInt(document.getElementById('endDateSlider').value);
-            if (isNaN(endIdx)) endIdx = maxIdx;
-            startIdx = Math.max(0, Math.min(startIdx, maxIdx));
-            endIdx = Math.max(0, Math.min(endIdx, maxIdx));
-            if (startIdx > endIdx) startIdx = endIdx;
-
-            const filteredData = fullData.slice(startIdx, endIdx + 1);
-
-            if (!filteredData || filteredData.length === 0) {
-                alert('No data available to download');
-                return;
-            }
-
-            // Build the CSV from the exact datasets that are currently on the chart,
-            // so it reflects the series / frequency / precision-filter selections.
-            const config = getChartConfigWithData(series, frequency, breakdown, showAmbiguous, filteredData, precisionFilter);
-            const labels = config.datasets.map(ds => ds.label);
-            const rows = filteredData.map((d, i) => {
-                const dateStr = (d.date || '').substring(0, 7);
-                const values = config.datasets.map(ds => {
-                    const point = ds.data[i];
-                    return point && point.y != null ? point.y : '';
-                });
-                return [dateStr, ...values];
-            });
+            const labels = visible.map(ds => ds.label);
+            const rows = visible[0].data.map((point, i) => [
+                periodKey(point.x, frequency), ...visible.map(ds => ds.data[i]?.y ?? '')
+            ]);
 
             const headers = ['date', ...labels];
             const escape = v => {
@@ -1417,8 +1417,8 @@
             };
             const csv = [headers, ...rows].map(row => row.map(escape).join(',')).join('\n') + '\n';
 
-            const startDate = filteredData[0]?.date?.substring(0, 7) || 'start';
-            const endDate = filteredData[filteredData.length - 1]?.date?.substring(0, 7) || 'end';
+            const startDate = rows[0][0];
+            const endDate = rows.at(-1)[0];
             const filterSuffix = breakdown === 'precision' && precisionFilter !== 'all' ? `_${precisionFilter}` : '';
             const filename = `${modelPrefix()}supply_demand_${series}_${frequency}_${breakdown}${filterSuffix}_${startDate}_to_${endDate}.csv`;
 
