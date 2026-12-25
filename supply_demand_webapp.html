@@ -478,7 +478,8 @@
             exportChart = renderExportChart(mainChart);
             const sourceCanvas = exportChart.canvas;
             const scale = 2;
-            const title = document.getElementById('chartTitle').textContent;
+            const model = document.getElementById('modelSpec').selectedOptions[0].label;
+            const title = `${document.getElementById('chartTitle').textContent} · ${model}`;
 
             const startDate = document.getElementById('startDateInput').value;
             const endDate = document.getElementById('endDateInput').value;
@@ -850,6 +851,14 @@
         updatePrecisionFiltersVisibility();
 
         // Event listeners
+        // Touch taps can leave a Chart.js tooltip pinned until the next chart event.
+        document.addEventListener('pointerdown', event => {
+            if (!mainChart || mainChart.canvas.contains(event.target) || !mainChart.tooltip.getActiveElements().length) return;
+            mainChart.setActiveElements([]);
+            mainChart.tooltip.setActiveElements([], { x: 0, y: 0 });
+            mainChart.update('none');
+        });
+
         document.querySelectorAll('input[name="series"]').forEach(input => {
             input.addEventListener('change', updateCharts);
         });

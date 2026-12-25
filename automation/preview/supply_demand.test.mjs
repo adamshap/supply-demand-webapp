@@ -90,6 +90,33 @@ test('Year-over-year chart and CSV retain missing months and measured zeros', as
   }
 });
 
+test('Core PCE monthly PNG title identifies the selected model', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+  t.after(() => browser.close());
+  const page = await openDashboard(browser, 1100);
+  await page.locator('input[value="core"]').check();
+  await page.locator('input[value="monthly"]').check();
+  await page.getByRole('button', {name: '1Y', exact: true}).click();
+  // Inspect the text painted onto the PNG, independently of its filename.
+  await page.evaluate(() => {
+    const proto = CanvasRenderingContext2D.prototype;
+    const fillText = proto.fillText;
+    window.exportTitles = [];
+    proto.fillText = function (text, ...args) {
+      if (!this.canvas.isConnected && text.includes('Core PCE')) window.exportTitles.push(text);
+      return fillText.call(this, text, ...args);
+    };
+  });
+  for (const [value, label] of [['levels', 'Log levels'], ['differences', 'Growth rates']]) {
+    await page.locator('#modelSpec').selectOption(value);
+    const download = page.waitForEvent('download');
+    await page.locator('#save-chart-image-btn').click();
+    await download;
+    const title = await page.evaluate(() => window.exportTitles.shift());
+    assert.ok(title?.includes(label), `Missing ${label} in PNG title: ${title}`);
+  }
+});
+
 for (const width of [320, 1440]) {
   test('Supply and demand ranges, dates, CSV and tooltip at ' + width + 'px', async t => {
     const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
@@ -147,6 +174,15 @@ for (const width of [320, 1440]) {
       return tooltip.body.length === 3 && tooltip.x >= 0 && tooltip.x + tooltip.width <= width;
     });
     assert.ok(fits, 'The Services tooltip must fit inside the canvas');
+
+    if (width === 320) {
+      await page.locator('#chartHeading').tap();
+      await page.waitForFunction(() => {
+        const chart = Chart.getChart('mainChart');
+        return chart.tooltip.opacity === 0 && !chart.getActiveElements().length &&
+          !chart.tooltip.getActiveElements().length;
+      });
+    }
 
     if (width === 1440) {
       await breakdown('baseline');
