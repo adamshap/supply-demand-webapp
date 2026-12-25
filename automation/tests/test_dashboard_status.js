@@ -13,7 +13,7 @@ assert.equal(total([.004,.004,0]), 'Total contribution: 0.01 pp');
 assert.equal(total([-.123,null,.33]), '');
 assert.equal(total([0,-.002]), 'Total contribution: 0.00 pp');
 assert.equal(total([1,.7,-.2],1), 'Visible subtotal: 0.80 pp');
-function checkFrequencyChanges() {
+async function checkFrequencyChanges() {
  const months=Array.from({length:95},(_,i)=>({date:new Date(Date.UTC(2019,i,1)).toISOString()}));
  const quarters=months.filter((_,i)=>i%3===0);
  const inputs={};
@@ -75,6 +75,44 @@ function checkFrequencyChanges() {
  context.mainChart.data.datasets[0].label='Different measure';
  view('monthly');
  assert.equal(context.mainChart.isDatasetVisible(0),true,'New data must not inherit visibility by position');
+
+ // Exercise the real precision datasets and CSV with a range change across the breakpoint.
+ let csv;
+ Object.assign(context,{colors:{},Blob,modelPrefix:()=>'',window:{innerWidth:1100,
+  URL:{createObjectURL:b=>{csv=b;return 'blob:test';},revokeObjectURL(){}}}});
+ context.document.createElement=()=>({click(){}});
+ context.document.querySelector=s=>({value:s.includes('frequency')?'monthly':s.includes('mainPrecisionFilter')?'all':'core'});
+ inputs.breakdown.value='precision';
+ vm.runInContext(section('function setDateRange(','// Mobile controls toggle')+
+  section('function sumContributions','function getSheetData')+
+  section('function periodKey','function periodLabel')+
+  html.match(/function downloadViewCSV\(\) \{[\s\S]*?\n        \}/)[0],context);
+ context.setDateRange(1);
+ const chart=context.mainChart;
+ assert.equal(chart.data.datasets[0].label,'Demand (low precision)');
+ chart.data.datasets[0].hidden=true;
+ context.downloadViewCSV();
+ const header=(await csv.text()).split('\n')[0];
+ assert.equal(header.split(',').length,7);
+ for(const [width,years] of [[600,2],[1100,1]]) {
+  context.window.innerWidth=width;
+  context.setDateRange(years);
+  assert.equal(chart.isDatasetVisible(0),false,'Hidden demand returned at '+width+'px');
+  context.downloadViewCSV();
+  const rows=(await csv.text()).trim().split('\n');
+  assert.equal(rows.length,1+12*years);
+  assert.equal(rows[0],header);
+ }
+ context.window.innerWidth=600;
+ edit('start','2025-01');
+ assert.equal(chart.isDatasetVisible(0),false,'Manual range changes must preserve hidden demand');
+ context.window.innerWidth=1100;
+ inputs.startDateSlider.value=months.length-6;
+ inputs.startDateSlider.input();
+ context.downloadViewCSV();
+ const rows=(await csv.text()).trim().split('\n');
+ assert.equal(rows.length,7,'Immediate export must use the latest six months');
+ assert.equal(rows[0],header,'Immediate export must preserve the six visible series');
 }
 async function checkChartExports() {
  const controls={series:'core',frequency:'quarterly',breakdown:'baseline',mainPrecisionFilter:'all'};
@@ -124,7 +162,7 @@ async function check(metadata) {
  });return element;
 }
 (async()=>{
- checkFrequencyChanges();
+ await checkFrequencyChanges();
  await checkChartExports();
  let e=await check({data_through:'2026-10',bea_release_date:'2026-11-25'});
  assert.equal(e.textContent,'Last updated November 25, 2026');assert.equal(e.dateTime,'2026-11-25');assert.equal(e.hidden,false);

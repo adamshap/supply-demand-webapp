@@ -1075,10 +1075,8 @@
             const s = series === 'headline' ? 'hdln' : 'core';
             const f = frequency === 'monthly' ? 'mom' : frequency === 'yearly' ? 'yoy' : 'qoq';
             const freqLabel = frequency === 'monthly' ? 'm/m' : frequency === 'yearly' ? 'y/y' : 'q/q';
-            const isMobile = window.innerWidth <= 768;
-            const precLabels = isMobile
-                ? { L: 'low', H: 'high', HH: 'v. high', HandAbove: 'high+' }
-                : { L: 'low precision', H: 'high precision', HH: 'very high precision', HandAbove: 'high to very high precision' };
+            // Visibility and CSV headers use full labels. Only the legend abbreviates them.
+            const precLabels = { L: 'low precision', H: 'high precision', HH: 'very high precision', HandAbove: 'high to very high precision' };
             let datasets;
 
             // Build datasets based on breakdown type
