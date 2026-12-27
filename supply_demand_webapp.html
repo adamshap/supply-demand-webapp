@@ -1046,6 +1046,11 @@
                     const index = previous.findIndex(item => item.label === dataset.label);
                     if (index >= 0) dataset.hidden = !mainChart.isDatasetVisible(index);
                 });
+                // Keyboard changes have no pointerdown to dismiss a pinned reading.
+                if (mainChart.tooltip?.getActiveElements().length) {
+                    mainChart.setActiveElements([]);
+                    mainChart.tooltip.setActiveElements([], {x: 0, y: 0});
+                }
                 mainChart.data.datasets = mainConfig.datasets;
                 mainChart.update(updateMode);
             } else {
@@ -1071,6 +1076,11 @@
             return values.every(Number.isFinite) ? values.reduce((sum, value) => sum + value, 0) : null;
         }
 
+        function formatContribution(value) {
+            const rounded = value.toFixed(2);
+            return value !== 0 && Number(rounded) === 0 ? value.toPrecision(1) : rounded;
+        }
+
         function contributionFooter(items) {
             if (!items.length) return '';
             const { chart, dataIndex } = items[0];
@@ -1080,7 +1090,9 @@
             const value = sumContributions(...visible.map(ds => ds.data[dataIndex]?.y));
             if (value === null || !visible.length) return '';
             const label = visible.length === all.length ? 'Total contribution' : 'Visible subtotal';
-            return label + ': ' + value.toFixed(2).replace(/^-0\.00$/, '0.00') + ' pp';
+            // A single visible contribution should agree with its own label.
+            const reading = visible.length === 1 ? formatContribution(value) : value.toFixed(2).replace(/^-0\.00$/, '0.00');
+            return label + ': ' + reading + ' pp';
         }
 
         function getChartConfigWithData(series, frequency, breakdown, showAmbiguous, data, precisionFilter = 'all') {
@@ -1345,8 +1357,10 @@
                     },
                     plugins: {
                         title: {
-                            display: ({chart}) => chart.getVisibleDatasetCount() === 0,
-                            text: 'All series hidden'
+                            // A stack of measured zeros has no bar height. Gaps are not zeros.
+                            display: ({chart}) => chart.data.datasets.every((ds, i) =>
+                                !chart.isDatasetVisible(i) || (ds.data.length && ds.data.every(p => p.y === 0))),
+                            text: ({chart}) => chart.getVisibleDatasetCount() ? 'All visible contributions are zero' : 'All series hidden'
                         },
                         legend: {
                             position: 'top',
@@ -1382,7 +1396,7 @@
                                 label: function(context) {
                                     const label = compactLabel(context.dataset.label);
                                     if (!Number.isFinite(context.parsed.y)) return 'No contributions available';
-                                    const value = context.parsed.y.toFixed(2).replace(/^-0\.00$/, '0.00');
+                                    const value = formatContribution(context.parsed.y);
                                     return `${label}: ${value} pp`;
                                 }
                             }

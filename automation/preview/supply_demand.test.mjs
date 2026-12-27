@@ -176,6 +176,15 @@ for (const width of [320, 1440]) {
     assert.ok(fits, 'The Services tooltip must fit inside the canvas');
 
     if (width === 320) {
+      await page.getByRole('button', {name: '5Y', exact: true}).press('Enter');
+      await page.waitForFunction(() => {
+        const chart = Chart.getChart('mainChart');
+        return chart.data.datasets[0].data.length === 60 && chart.tooltip.opacity === 0 &&
+          !chart.tooltip.getActiveElements().length;
+      });
+      await year();
+      await canvas.tap({position});
+      await page.waitForFunction(() => Chart.getChart('mainChart').tooltip.opacity === 1);
       await page.locator('#chartHeading').tap();
       await page.waitForFunction(() => {
         const chart = Chart.getChart('mainChart');
@@ -199,6 +208,52 @@ for (const width of [320, 1440]) {
     }
   });
 }
+
+test('Phone distinguishes tiny signed contributions, exact zeros and gaps in an isolated series', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+  t.after(() => browser.close());
+  const page = await openDashboard(browser, 320);
+  await page.locator('input[value="core"]').check();
+  await page.locator('input[value="monthly"]').check();
+  await page.locator('#modelSpec').selectOption('differences');
+  await page.locator('#breakdown').selectOption('housing');
+  const readings = await page.evaluate(() => {
+    const chart = Chart.getChart('mainChart');
+    const rows = getSheetData('monthly', 'housing', true);
+    const select = row => {
+      dateSelection.start = dateSelection.end = row.date.slice(0, 7);
+      updateCharts('none');
+      chart.setDatasetVisibility(0, false);
+      chart.setDatasetVisibility(2, false);
+      chart.update('none');
+    };
+    const titleVisible = () => {
+      const png = renderExportChart(chart);
+      const visible = [chart, png].map(c => c.titleBlock.height > 0);
+      png.destroy();
+      return visible;
+    };
+    const tiny = rows.find(row => row.amb_hous_core_mom < 0 && row.amb_hous_core_mom > -0.005);
+    select(tiny);
+    const callbacks = chart.options.plugins.tooltip.callbacks;
+    const item = {chart, dataset: chart.data.datasets[1], dataIndex: 0, parsed: {y: tiny.amb_hous_core_mom}};
+    const label = callbacks.label(item);
+    const footer = callbacks.footer([item]);
+    const nonzero = titleVisible();
+    select(rows.find(row => row.amb_hous_core_mom === 0));
+    const zero = titleVisible();
+    const title = chart.titleBlock.options.text;
+    document.querySelector('input[value="yearly"]').checked = true;
+    select(rows[0]);
+    return {label, footer, expected: tiny.amb_hous_core_mom.toPrecision(1), nonzero, zero, title, gap: titleVisible()};
+  });
+  assert.equal(readings.label, 'Ambiguous: ' + readings.expected + ' pp');
+  assert.equal(readings.footer, 'Visible subtotal: ' + readings.expected + ' pp');
+  assert.deepEqual(readings.nonzero, [false, false]);
+  assert.deepEqual(readings.zero, [true, true]);
+  assert.equal(readings.title, 'All visible contributions are zero');
+  assert.deepEqual(readings.gap, [false, false]);
+});
 
 test('Phone PNG keeps live axes and distinct, compact precision labels', async t => {
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
