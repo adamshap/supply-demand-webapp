@@ -335,6 +335,7 @@
                     <input type="range" id="endDateSlider" aria-label="End date" min="0" max="1" step="1" value="1" style="width: 100%;">
 </div></div></details>
                 </div>
+                    <p id="rangeNotice" class="chart-share-status" role="status" hidden></p>
                     <div class="chart-wrapper">
                         <div class="chart-loading" id="chartLoading">Loading data…</div>
                         <canvas id="mainChart"></canvas>
@@ -491,7 +492,8 @@
             const points = mainChart.data.datasets[0].data;
             const startDate = periodKey(points[0].x, frequency);
             const endDate = periodKey(points.at(-1).x, frequency);
-            const coverage = exportCoverage(endDate, allData[modelPrefix() + 'Baseline'].at(-1).date.slice(0, 7));
+            const coverage = document.getElementById('rangeNotice').textContent ||
+                exportCoverage(endDate, allData[modelPrefix() + 'Baseline'].at(-1).date.slice(0, 7));
 
             const w = sourceCanvas.width / scale;
             const h = sourceCanvas.height / scale;
@@ -1053,6 +1055,9 @@
                 if (loading) loading.classList.add('hidden');
             }
 
+            const notice = document.getElementById('rangeNotice');
+            notice.textContent = mainConfig.notice || '';
+            notice.hidden = !mainConfig.notice;
             document.getElementById('chartTitle').textContent = mainConfig.title;
             const headingParts = [series === 'headline' ? 'Headline PCE' : 'Core PCE',
                 {yearly: 'Year-over-year', monthly: 'Month-over-month', quarterly: 'Quarter-over-quarter'}[frequency]];
@@ -1194,10 +1199,15 @@
             const detail = {goods: 'Goods', services: 'Services ex housing', housing: 'Housing', precision: 'Precision'}[breakdown];
             const title = `${seriesLabel} PCE inflation (${freqLabel}) · Supply and demand` + (detail ? ` · ${detail}` : '');
 
-            return {
-                datasets,
-                title
-            };
+            // The first monthly observations predate the first year-over-year contributions.
+            let notice = '';
+            if (!datasets.some(ds => ds.data.some(point => Number.isFinite(point.y)))) {
+                const start = periodKey(data[0].date, frequency);
+                const end = periodKey(data.at(-1).date, frequency);
+                notice = start === end ? `No contributions available for ${start}.` :
+                    `No contributions available from ${start} to ${end}.`;
+            }
+            return { datasets, title, notice };
         }
 
         function getSheetData(frequency, breakdown, showAmbiguous) {
@@ -1286,7 +1296,28 @@
                                 // Keep the first and final date labels when thinning a narrow chart.
                                 const limit = scale.chart.width < 330 ? 4 : scale.chart.width <= 600 ? 5 : 9;
                                 const ticks = scale.ticks;
-                                if (ticks.length > limit) scale.ticks = Array.from({length: limit}, (_, i) => ticks[Math.round(i * (ticks.length - 1) / (limit - 1))]);
+                                if (ticks.length < 3) return;
+                                // Rounded indices can put two labels a single month apart, even on a PNG.
+                                const span = ticks.at(-1).value - ticks[0].value +
+                                    (ticks[1].value - ticks[0].value + ticks.at(-1).value - ticks.at(-2).value) / 2;
+                                const ctx = scale.ctx;
+                                ctx.save();
+                                ctx.font = Chart.helpers.toFont(scale.options.ticks.font).string;
+                                // Chart.js still has to pad the right edge for the final centered label.
+                                const width = scale.width - ctx.measureText(periodLabel(ticks.at(-1).value)).width / 2;
+                                for (let count = Math.min(limit, ticks.length); count >= 2; count--) {
+                                    const step = (ticks.length - 1) / (count - 1);
+                                    scale.ticks = Array.from({length: count}, (_, i) => ticks[Math.round(i * step)]);
+                                    let right = -Infinity;
+                                    if (scale.ticks.every(({value}) => {
+                                        const x = width * (value - ticks[0].value) / span;
+                                        const half = ctx.measureText(periodLabel(value)).width / 2;
+                                        if (x - half < right + 5) return false;
+                                        right = x + half;
+                                        return true;
+                                    })) break;
+                                }
+                                ctx.restore();
                             },
                             ticks: { source: 'data', callback: periodLabel, autoSkip: false, maxRotation: 0, font: { size: 11 } },
                             grid: {
@@ -1328,6 +1359,9 @@
                             mode: 'index',
                             intersect: false,
                             footerMarginTop: 8,
+                            // Keep one dated message for an empty month, never a list of blank labels.
+                            filter: (item, index, items) => Number.isFinite(item.parsed.y) ||
+                                (index === 0 && !items.some(other => Number.isFinite(other.parsed.y))),
                             callbacks: {
                                 footer: contributionFooter,
                                 title: function(context) {
@@ -1335,7 +1369,7 @@
                                 },
                                 label: function(context) {
                                     const label = compactLabel(context.dataset.label);
-                                    if (context.parsed.y === null) return label;
+                                    if (!Number.isFinite(context.parsed.y)) return 'No contributions available';
                                     const value = context.parsed.y.toFixed(2).replace(/^-0\.00$/, '0.00');
                                     return `${label}: ${value} pp`;
                                 }
