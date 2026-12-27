@@ -192,7 +192,11 @@
             .download-caption { display: none; }
             .chart-share-actions { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 6px; }
             .chart-share-actions .share-chart-btn-prominent { min-width: 0; padding: 8px 4px; font-size: 12px; white-space: nowrap; }
-            .chart-share-actions .download-btn { min-width: 0; padding: 6px 0; font-size: 12px; white-space: nowrap; }
+            .chart-share-actions .download-btn { min-width: 0; padding: 6px 0; font-size: 12px; white-space: normal; }
+        }
+        @media (max-width: 360px) {
+            .chart-share-actions { grid-template-columns: 1fr 1fr; gap: 0 8px; }
+            #share-chart-btn { grid-column: 1 / -1; }
         }
         .model-group > label { float: left; margin-right: 6px; line-height: 20px; }
         .model-help { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
@@ -252,11 +256,11 @@
                     <label class="group-heading" for="modelSpec">Model</label>
                     <details class="model-help">
                         <summary aria-label="Help with model selection">?</summary>
-                        <p>Choose whether the model predicts price and quantity levels or their growth rates. It uses the differences between observed and predicted values to classify inflation.</p>
+                        <p>The model classifies inflation using surprises in prices and quantities. Choose log levels or changes in logs.</p>
                     </details>
                     <select id="modelSpec">
                         <option value="levels">Log levels</option>
-                        <option value="differences">Growth rates (first differences of logs)</option>
+                        <option value="differences">Growth rates (log differences)</option>
                     </select>
                 </div>
 
@@ -273,7 +277,7 @@
                     <label class="group-heading" for="breakdown">Breakdown</label>
                     <select id="breakdown">
                         <option value="baseline">Baseline</option>
-                        <option value="precision">Precision levels</option>
+                        <option value="precision">Precision</option>
                         <option value="goods">Goods</option>
                         <option value="services">Services</option>
                         <option value="housing">Housing</option>
@@ -285,7 +289,7 @@
                         <input type="checkbox" id="showAmbiguous" checked>
                         <span>Model with ambiguous category</span>
                     </label>
-                    <details class="model-help ambiguous-help"><summary aria-label="Help with the ambiguous category">?</summary><p>Categories with weak price or quantity signals are grouped as ambiguous. Turning this off uses the baseline classification for the supply and demand contributions.</p></details>
+                    <details class="model-help ambiguous-help"><summary aria-label="Help with the ambiguous category">?</summary><p>Weak price or quantity signals count as ambiguous. Turn this off to use the baseline model.</p></details>
                 </div>
 
 
@@ -299,7 +303,7 @@
                         <h2 id="chartTitle" class="sr-only">Supply and Demand Driven Inflation Contributions</h2>
                         <p class="chart-heading" id="chartHeading" aria-hidden="true">Headline PCE · Year-over-year</p>
                         <div class="precision-filters" id="mainPrecisionFilters">
-                            <details class="precision-about"><summary>About precision</summary><p class="precision-explainer">Precision = how confidently a price change can be attributed to supply or demand. Filter to show only categories above a chosen confidence level; the rest are grouped into <em>ambiguous</em>.</p></details>
+                            <details class="precision-about"><summary>About precision</summary><p class="precision-explainer">Precision measures confidence in the supply or demand classification. Categories below your cutoff count as <em>ambiguous</em>.</p></details>
                             <h4>Show:</h4>
                             <div class="precision-filters-group">
                                 <label><input type="radio" name="mainPrecisionFilter" value="all" checked> All categories</label>
@@ -424,7 +428,9 @@
         function renderExportChart(liveChart) {
             const copy = value => {
                 if (Array.isArray(value)) return value.map(copy);
-                if (value && Object.getPrototypeOf(value) === Object.prototype) {
+                // Chart.js builds the scales map with a null prototype. Sharing it
+                // would apply the PNG fonts to the live chart on its next redraw.
+                if (value && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) {
                     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)]));
                 }
                 return value;
@@ -1075,7 +1081,7 @@
             const s = series === 'headline' ? 'hdln' : 'core';
             const f = frequency === 'monthly' ? 'mom' : frequency === 'yearly' ? 'yoy' : 'qoq';
             const freqLabel = frequency === 'monthly' ? 'm/m' : frequency === 'yearly' ? 'y/y' : 'q/q';
-            // Visibility and CSV headers use full labels. Only the legend abbreviates them.
+            // Visibility and CSV headers use full labels regardless of display width.
             const precLabels = { L: 'low precision', H: 'high precision', HH: 'very high precision', HandAbove: 'high to very high precision' };
             let datasets;
 
@@ -1184,21 +1190,9 @@
                 });
             }
 
-            // Generate title based on breakdown
-            let title;
             const seriesLabel = series === 'headline' ? 'Headline' : 'Core';
-
-            if (breakdown === 'goods') {
-                title = `Contribution of Goods to ${seriesLabel} Supply and Demand Driven (${freqLabel})`;
-            } else if (breakdown === 'services') {
-                title = `Contribution of Services (ex. Housing) to ${seriesLabel} Supply and Demand Driven (${freqLabel})`;
-            } else if (breakdown === 'housing') {
-                title = `Contribution of Housing to ${seriesLabel} Supply and Demand Driven (${freqLabel})`;
-            } else if (breakdown === 'precision') {
-                title = `Supply and Demand Driven ${seriesLabel} PCE Inflation by Precision Level (${freqLabel})`;
-            } else {
-                title = `Supply and Demand Driven ${seriesLabel} PCE Inflation (${freqLabel})`;
-            }
+            const detail = {goods: 'Goods', services: 'Services ex housing', housing: 'Housing', precision: 'Precision'}[breakdown];
+            const title = `${seriesLabel} PCE inflation (${freqLabel}) · Supply and demand` + (detail ? ` · ${detail}` : '');
 
             return {
                 datasets,
@@ -1258,6 +1252,11 @@
         function createChart(canvasId, config) {
             const ctx = document.getElementById(canvasId).getContext('2d');
             applyDatasetStyling(config.datasets);
+            // The heading already names the sector. Keep precision groups distinct.
+            const compactLabel = label => label.replace(/-driven$/, '')
+                .replace(/ \((goods|housing|services ex housing)\)$/, '')
+                .replace(/ \((low|high|very high|high to very high) precision\)$/,
+                    (_, level) => ' (' + (level === 'high to very high' ? 'high+' : level) + ')');
 
             return new Chart(ctx, {
                 type: 'bar',
@@ -1311,13 +1310,7 @@
                             labels: {
                                 generateLabels(chart) {
                                     const labels = Chart.defaults.plugins.legend.labels.generateLabels(chart);
-                                    if (chart.width <= 600) labels.forEach(label => {
-                                        // Keep full dataset and export labels; abbreviate only the narrow chart legend.
-                                        label.text = label.text.replace(/-driven/gi, '').replace(
-                                            / \((low|high|very high|v\. high|high to very high|high\+)(?: precision)?\)/g,
-                                            (_, level) => ': ' + ({'very high': 'v. high', 'high to very high': 'high+'}[level] || level)
-                                        );
-                                    });
+                                    if (chart.width <= 600) labels.forEach(item => { item.text = compactLabel(item.text); });
                                     return labels;
                                 },
                                 boxWidth: 12,
@@ -1341,15 +1334,10 @@
                                     return periodLabel(context[0].parsed.x);
                                 },
                                 label: function(context) {
-                                    let label = context.dataset.label || '';
-                                    if (label) {
-                                        label += ': ';
-                                    }
-                                    if (context.parsed.y !== null) {
-                                        const unit = context.chart.width <= 600 ? ' pp' : ' percentage points';
-                                        label += context.parsed.y.toFixed(2) + unit;
-                                    }
-                                    return label;
+                                    const label = compactLabel(context.dataset.label);
+                                    if (context.parsed.y === null) return label;
+                                    const value = context.parsed.y.toFixed(2).replace(/^-0\.00$/, '0.00');
+                                    return `${label}: ${value} pp`;
                                 }
                             }
                         }

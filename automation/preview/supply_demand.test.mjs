@@ -199,3 +199,32 @@ for (const width of [320, 1440]) {
     }
   });
 }
+
+test('Phone PNG keeps live axes and distinct, compact precision labels', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+  t.after(() => browser.close());
+  const page = await openDashboard(browser, 320);
+  await page.locator('#breakdown').selectOption('precision');
+  await page.locator('input[value="high_and_above"]').check();
+  await page.waitForFunction(() => Chart.getChart('mainChart').height === 410);
+  const geometry = () => page.evaluate(() => {
+    const chart = Chart.getChart('mainChart');
+    chart.update('none');
+    return [chart.options.scales.x.ticks.font.size, chart.chartArea.width, chart.scales.x.ticks.map(t => t.label)];
+  });
+  const before = await geometry();
+  const image = page.waitForEvent('download');
+  await page.evaluate(() => shareChart('download'));
+  const png = await readFile(await (await image).path());
+  assert.equal(png.readUInt32BE(16), 2400);
+  assert.deepEqual(await geometry(), before, 'PNG changed live axes');
+  const point = await page.evaluate(() => {
+    const bar = Chart.getChart('mainChart').getDatasetMeta(0).data.at(-2);
+    return {x: bar.x, y: (bar.y + bar.base) / 2};
+  });
+  await page.locator('#mainChart').tap({position: point});
+  await page.waitForFunction(() => Chart.getChart('mainChart').tooltip.opacity === 1);
+  const lines = await page.evaluate(() => Chart.getChart('mainChart').tooltip.body.flatMap(row => row.lines));
+  assert.deepEqual(lines.map(line => line.split(':')[0]), ['Demand (high+)', 'Ambiguous', 'Supply (high+)']);
+  assert.ok(lines.every(line => line.endsWith(' pp') && line.length < 30));
+});
