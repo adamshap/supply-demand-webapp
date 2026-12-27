@@ -227,4 +227,32 @@ test('Phone PNG keeps live axes and distinct, compact precision labels', async t
   const lines = await page.evaluate(() => Chart.getChart('mainChart').tooltip.body.flatMap(row => row.lines));
   assert.deepEqual(lines.map(line => line.split(':')[0]), ['Demand (high+)', 'Ambiguous', 'Supply (high+)']);
   assert.ok(lines.every(line => line.endsWith(' pp') && line.length < 30));
+
+  await page.setViewportSize({width: 844, height: 390});
+  await page.waitForFunction(() => {
+    const chart = Chart.getChart('mainChart');
+    return chart.width > 600 && chart.tooltip.opacity === 0 &&
+      !chart.tooltip.getActiveElements().length && !chart.getActiveElements().length;
+  });
+  await page.setViewportSize({width: 320, height: 900});
+  await page.waitForFunction(() => Chart.getChart('mainChart').width < 320);
+  const range = await page.evaluate(() => {
+    const chart = Chart.getChart('mainChart');
+    chart.data.datasets.forEach((_, i) => chart.setDatasetVisibility(i, false));
+    chart.update('none');
+    window.exportText = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
+      if (!this.canvas.isConnected) window.exportText.push(text);
+      return fill.call(this, text, ...args);
+    };
+    return ['start', 'end'].map(side => document.getElementById(side + 'DateInput').value).join(' to ');
+  });
+  const hiddenImage = page.waitForEvent('download');
+  await page.evaluate(() => shareChart('download'));
+  await hiddenImage;
+  const texts = await page.evaluate(() => window.exportText);
+  assert.ok(texts.includes('All series hidden'));
+  assert.ok(texts.at(-1).includes(range));
+  assert.doesNotMatch(texts.join(' '), /Data through/);
 });

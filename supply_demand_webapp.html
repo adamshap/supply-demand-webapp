@@ -492,7 +492,8 @@
             const points = mainChart.data.datasets[0].data;
             const startDate = periodKey(points[0].x, frequency);
             const endDate = periodKey(points.at(-1).x, frequency);
-            const coverage = document.getElementById('rangeNotice').textContent ||
+            const coverage = !exportChart.getVisibleDatasetCount() ? `${startDate} to ${endDate}` :
+                document.getElementById('rangeNotice').textContent ||
                 exportCoverage(endDate, allData[modelPrefix() + 'Baseline'].at(-1).date.slice(0, 7));
 
             const w = sourceCanvas.width / scale;
@@ -1275,6 +1276,11 @@
                 },
                 options: {
                     responsive: true,
+                    onResize(chart) {
+                        // A pinned tap's old pixel coordinates can select a different month after rotation.
+                        chart.setActiveElements([]);
+                        chart.tooltip?.setActiveElements([], {x: 0, y: 0});
+                    },
                     maintainAspectRatio: false,
                     animation: false,
                     elements: {
@@ -1285,6 +1291,7 @@
                     scales: {
                         x: {
                             type: 'time',
+                            display: 'auto',
                             time: {
                                 unit: 'month',
                                 displayFormats: {
@@ -1325,6 +1332,7 @@
                             }
                         },
                         y: {
+                            display: 'auto',
                             stacked: true,
                             title: {
                                 display: true,
@@ -1336,6 +1344,10 @@
                         }
                     },
                     plugins: {
+                        title: {
+                            display: ({chart}) => chart.getVisibleDatasetCount() === 0,
+                            text: 'All series hidden'
+                        },
                         legend: {
                             position: 'top',
                             labels: {
