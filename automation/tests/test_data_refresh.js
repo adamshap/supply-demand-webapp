@@ -59,6 +59,7 @@ function setDateRange(years) {
     const rows = ${ismi ? 'allData' : 'allData.Baseline'};
     const start = years === 'all' ? 0 : Math.max(0, rows.length - years * 12);
     timeseriesStartIdx = start; timeseriesEndIdx = rows.length - 1;
+    updateCharts(); // The real preset handler redraws the chart synchronously.
     if (!${ismi}) {document.getElementById('startDateInput').value = rows[start].date.slice(0, 7);document.getElementById('endDateInput').value = rows.at(-1).date.slice(0, 7);}
 }
 ` + loader, context);
@@ -69,6 +70,7 @@ const state = () => vm.runInContext(`({version:activeDataRelease?.version, lengt
         await vm.runInContext('loadData(true)', context);
         assert.equal(state().length, 80, 'The first chart does not depend on the large breakdown files');
         assert.equal(context.chartUpdates, 1);
+        assert.equal(state().start, 20, 'The first baseline draw honors the chosen five-year preset');
         assert.equal(element('breakdown').disabled, true);
         assert.equal(vm.runInContext('allData.fd_Quarterly.length', context), 80);
         assert.equal(vm.runInContext('allData.Precision', context), undefined);

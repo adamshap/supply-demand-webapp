@@ -13,6 +13,22 @@ assert.equal(total([.004,.004,0]), 'Total contribution: 0.01 pp');
 assert.equal(total([-.123,null,.33]), '');
 assert.equal(total([0,-.002]), 'Total contribution: 0.00 pp');
 assert.equal(total([1,.7,-.2],1), 'Visible subtotal: 0.80 pp');
+// After a phone rotation, the old Q4 tap can fall on Q2 in landscape.
+{
+ const plugin=vm.runInNewContext(html.slice(html.indexOf('const touchHover ='),html.indexOf('function createChart('))+'touchHover');
+ const chart={};
+ const tap=()=>plugin.beforeEvent(chart,{event:{native:{type:'touchstart',touches:[{clientX:249,clientY:287}]}}});
+ const move=clientX=>plugin.beforeEvent(chart,{event:{native:{type:'mousemove',clientX,clientY:287}}});
+ tap();
+ assert.notEqual(move(249),false);
+ plugin.resize(chart);
+ assert.equal(move(249),false);
+ assert.notEqual(move(248),false);
+ tap();
+ plugin.resize(chart);
+ tap();
+ assert.notEqual(move(249),false);
+}
 async function checkFrequencyChanges() {
  const months=Array.from({length:95},(_,i)=>({date:new Date(Date.UTC(2019,i,1)).toISOString()}));
  const quarters=months.filter((_,i)=>i%3===0);

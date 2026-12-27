@@ -9,14 +9,16 @@ import {chromium} from 'playwright';
 const root = path.resolve(import.meta.dirname, '../..');
 const modules = path.join(import.meta.dirname, 'node_modules');
 
-async function openDashboard(browser, width) {
+async function openDashboard(browser, width, beforeData) {
   const mobile = width === 320;
   const context = await browser.newContext({
     viewport: {width, height: 900}, isMobile: mobile, hasTouch: mobile,
     timezoneId: mobile ? 'Asia/Tokyo' : 'America/New_York', serviceWorkers: 'block'
   });
-  await context.addInitScript(() => localStorage.setItem('skipgc', 't'));
-  await context.route('**/*', route => {
+  await context.addInitScript("try{localStorage.setItem('skipgc','t')}catch{}");
+  let resume;
+  const gate = new Promise(resolve => { resume = resolve; });
+  await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (/(^|\.)(gc\.zgo\.at|goatcounter\.com)\.?$/i.test(url.hostname)) return route.abort();
     const file = path.basename(url.pathname);
@@ -25,7 +27,10 @@ async function openDashboard(browser, width) {
       return route.fulfill({path: path.join(modules, 'chartjs-adapter-date-fns/dist', file)});
     }
     if (url.hostname === 'supply.test') {
-      if (file === 'data-manifest.json') return route.fulfill({status: 404}); // Unpackaged preview
+      if (file === 'data-manifest.json') {
+        await gate;
+        return route.fulfill({status: 404}); // Unpackaged preview
+      }
       if (file === 'supply_demand_webapp.html' || file === 'data-update.json' || file.endsWith('.csv')) {
         return route.fulfill({path: path.join(root, file)});
       }
@@ -33,7 +38,12 @@ async function openDashboard(browser, width) {
     return route.abort();
   });
   const page = await context.newPage();
-  await page.goto('https://supply.test/supply_demand_webapp.html');
+  await page.goto('https://supply.test/supply_demand_webapp.html', {waitUntil: 'domcontentloaded'});
+  try {
+    if (beforeData) await beforeData(page);
+  } finally {
+    resume();
+  }
   await page.waitForFunction(() => window.Chart?.getChart('mainChart'));
   await page.evaluate(() => {
     const chart = Chart.getChart('mainChart');
@@ -43,6 +53,19 @@ async function openDashboard(browser, width) {
   if (mobile) await page.locator('#mobileToggle').click();
   return page;
 }
+
+test('Phone keeps the last range tapped before the data arrive', async t => {
+  const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+  t.after(() => browser.close());
+  const page = await openDashboard(browser, 320, async p => {
+    await p.locator('#mobileToggle').tap();
+    await p.locator('input[value="quarterly"]').tap();
+    for (const name of ['5Y', '1Y']) await p.getByRole('button', {name, exact: true}).tap();
+    await p.locator('#mobileToggle').tap();
+  });
+  assert.equal(await page.locator('.preset-chips .active').textContent(), '1Y');
+  assert.equal(await page.evaluate(() => Chart.getChart('mainChart').data.datasets[0].data.length), 4);
+});
 
 test('Year-over-year chart and CSV retain missing months and measured zeros', async t => {
   const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
@@ -115,6 +138,17 @@ test('Core PCE monthly PNG title identifies the selected model', async t => {
     const title = await page.evaluate(() => window.exportTitles.shift());
     assert.ok(title?.includes(label), `Missing ${label} in PNG title: ${title}`);
   }
+  // Switch to levels while the growth-rates image is being encoded.
+  const pending = page.waitForEvent('download');
+  await page.evaluate(async () => {
+    const saving = shareChart('download');
+    const model = document.getElementById('modelSpec');
+    model.value = 'levels';
+    model.dispatchEvent(new Event('change'));
+    await saving;
+  });
+  assert.match((await pending).suggestedFilename(), /^fd_supply_demand_/);
+  assert.match(await page.evaluate(() => window.exportTitles.shift()), /Growth rates/);
 });
 
 for (const width of [320, 1440]) {

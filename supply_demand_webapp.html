@@ -558,12 +558,12 @@
                 ctx.fillText(line, w / 2, titleHeight + h + 10 + (index + 1) * footerLineHeight);
             });
 
-            // Snapshot the completed image before opening any share sheet.
+            // Snapshot the model with the image before the asynchronous blob conversion.
+            const filename = `${modelPrefix()}supply_demand_${startDate}_to_${endDate}.png`;
             const dataUrl = out.toDataURL('image/png');
 
             const blob = await (await fetch(dataUrl)).blob();
 
-            const filename = `${modelPrefix()}supply_demand_${startDate}_to_${endDate}.png`;
             if (action === 'share' && navigator.canShare && navigator.share) {
                 try {
                     const file = new File([blob], filename, { type: 'image/png' });
@@ -605,6 +605,18 @@
         const dateSelection = { start: '2019-01', end: null };
 
         function setDateRange(years) {
+            // Remember the latest tap even if the first release is still loading.
+            const key = years === 'all' ? "'all'" : String(years);
+            document.querySelectorAll('.preset-chips button').forEach(btn => {
+                const onclick = btn.getAttribute('onclick') || '';
+                const matches = onclick === `setDateRange(${key})`;
+                btn.classList.toggle('active', matches);
+                if (matches) {
+                    btn.classList.add('just-clicked');
+                    setTimeout(() => btn.classList.remove('just-clicked'), 200);
+                }
+            });
+
             const frequency = document.querySelector('input[name="frequency"]:checked').value;
             const breakdown = document.getElementById('breakdown').value;
             const showAmbiguous = document.getElementById('showAmbiguous').checked;
@@ -621,19 +633,6 @@
             }
             dateSelection.start = indexToMonthStr(startIdx, data);
             dateSelection.end = null;
-
-            // Flash + persistent active state on the matching chip(s). Sidebar and mobile
-            // rows share the same onclick, so we identify them by attribute value.
-            const key = years === 'all' ? "'all'" : String(years);
-            document.querySelectorAll('.preset-chips button').forEach(btn => {
-                const onclick = btn.getAttribute('onclick') || '';
-                const matches = onclick === `setDateRange(${key})`;
-                btn.classList.toggle('active', matches);
-                if (matches) {
-                    btn.classList.add('just-clicked');
-                    setTimeout(() => btn.classList.remove('just-clicked'), 200);
-                }
-            });
 
             updateCharts('none');
         }
@@ -791,7 +790,9 @@
                         activeDataRelease = release;
                         setBaselineOnly(true);
                         showDataThrough(candidate.Baseline);
-                        updateCharts('none');
+                        const preset = activeDatePreset();
+                        if (preset !== null) setDateRange(preset);
+                        else updateCharts('none');
                         initial = false;
                     }
                 }
@@ -1272,6 +1273,25 @@
             });
         }
 
+        // WebKit may replay a stationary mousemove at the old tap after rotation.
+        const touchHover = {
+            id: 'touchHover',
+            resize(chart) {
+                if (chart.$tap) chart.$tap.resized = true;
+            },
+            beforeEvent(chart, {event}) {
+                const native = event.native;
+                if (native?.type === 'touchstart') {
+                    const {clientX, clientY} = native.touches[0];
+                    chart.$tap = {clientX, clientY};
+                } else if (native?.type === 'mousemove' && chart.$tap) {
+                    const {clientX, clientY, resized} = chart.$tap;
+                    if (native.clientX !== clientX || native.clientY !== clientY) chart.$tap = null;
+                    else if (resized) return false;
+                }
+            }
+        };
+
         function createChart(canvasId, config) {
             const ctx = document.getElementById(canvasId).getContext('2d');
             applyDatasetStyling(config.datasets);
@@ -1282,6 +1302,7 @@
                     (_, level) => ' (' + (level === 'high to very high' ? 'high+' : level) + ')');
 
             return new Chart(ctx, {
+                plugins: [touchHover],
                 type: 'bar',
                 data: {
                     datasets: config.datasets
